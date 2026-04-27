@@ -1,0 +1,73 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useParams } from 'next/navigation'
+
+export default function StockPage() {
+  const { ticker } = useParams()
+  const [quote, setQuote] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    async function fetchQuote() {
+      setLoading(true)
+      setError(null)
+      try {
+        const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
+        const data = await res.json()
+        if (data.error) throw new Error(data.error)
+        setQuote(data)
+      } catch (err) {
+        setError('Could not load stock data.')
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchQuote()
+  }, [ticker])
+
+  if (loading) return (
+    <div className="flex items-center justify-center mt-32">
+      <p style={{ color: 'var(--text-muted)' }}>Loading {ticker}...</p>
+    </div>
+  )
+
+  if (error) return (
+    <div className="flex items-center justify-center mt-32">
+      <p style={{ color: 'var(--loss)' }}>{error}</p>
+    </div>
+  )
+
+  return (
+    <div className="max-w-4xl mx-auto">
+      {/* Header */}
+      <div className="mb-8">
+        <p className="text-sm font-mono mb-1" style={{ color: 'var(--text-muted)' }}>{quote.ticker}</p>
+        <h1 className="text-3xl font-bold mb-2">{quote.company}</h1>
+        <p className="text-5xl font-mono font-bold" style={{ color: 'var(--accent)' }}>
+          ${quote.price.toFixed(2)}
+        </p>
+        <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
+          Previous close · 15-min delayed data
+        </p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {[
+          { label: 'Open', value: `$${quote.open.toFixed(2)}` },
+          { label: 'High', value: `$${quote.high.toFixed(2)}` },
+          { label: 'Low', value: `$${quote.low.toFixed(2)}` },
+          { label: 'Volume', value: quote.volume.toLocaleString() },
+        ].map(({ label, value }) => (
+          <div key={label} className="rounded-xl p-4"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>{label}</p>
+            <p className="text-lg font-mono font-semibold">{value}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
