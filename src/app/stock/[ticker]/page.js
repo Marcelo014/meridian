@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
+import PriceChart from '@/app/components/stock/PriceChart'
 
 export default function StockPage() {
   const { ticker } = useParams()
@@ -10,21 +11,30 @@ export default function StockPage() {
   const [error, setError] = useState(null)
 
   useEffect(() => {
+    let cancelled = false
+
     async function fetchQuote() {
       setLoading(true)
       setError(null)
       try {
         const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
         const data = await res.json()
+        if (cancelled) return
         if (data.error) throw new Error(data.error)
         setQuote(data)
       } catch (err) {
+        if (cancelled) return
         setError('Could not load stock data.')
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
-    fetchQuote()
+
+    const delay = setTimeout(fetchQuote, 400)
+    return () => {
+      cancelled = true
+      clearTimeout(delay)
+    }
   }, [ticker])
 
   if (loading) return (
@@ -46,20 +56,23 @@ export default function StockPage() {
         <p className="text-sm font-mono mb-1" style={{ color: 'var(--text-muted)' }}>{quote.ticker}</p>
         <h1 className="text-3xl font-bold mb-2">{quote.company}</h1>
         <p className="text-5xl font-mono font-bold" style={{ color: 'var(--accent)' }}>
-          ${quote.price.toFixed(2)}
+          {quote.price != null ? `$${quote.price.toFixed(2)}` : 'N/A'}
         </p>
         <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
           Previous close · 15-min delayed data
         </p>
       </div>
 
+      {/* Chart */}
+      <PriceChart ticker={quote.ticker} />
+
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[
-          { label: 'Open', value: `$${quote.open.toFixed(2)}` },
-          { label: 'High', value: `$${quote.high.toFixed(2)}` },
-          { label: 'Low', value: `$${quote.low.toFixed(2)}` },
-          { label: 'Volume', value: quote.volume.toLocaleString() },
+          { label: 'Open', value: quote.open != null ? `$${quote.open.toFixed(2)}` : 'N/A' },
+          { label: 'High', value: quote.high != null ? `$${quote.high.toFixed(2)}` : 'N/A' },
+          { label: 'Low', value: quote.low != null ? `$${quote.low.toFixed(2)}` : 'N/A' },
+          { label: 'Volume', value: quote.volume != null ? quote.volume.toLocaleString() : 'N/A' },
         ].map(({ label, value }) => (
           <div key={label} className="rounded-xl p-4"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
