@@ -6,6 +6,8 @@ import PriceChart from '@/app/components/stock/PriceChart'
 import CompanyStats from '@/app/components/stock/CompanyStats'
 import NewsBar from '@/app/components/stock/NewsBar'
 import BriefingCard from '@/app/components/ai/BriefingCard'
+import ChatTutor from '@/app/components/ai/ChatTutor'
+import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
 
 export default function StockPage() {
   const { ticker } = useParams()
@@ -91,8 +93,27 @@ export default function StockPage() {
         ))}
       </div>
 
+{/* Chat Tutor */}
+      <ChatTutor />
+
+{/* Indicator Panels */}
+      <div className="mb-6">
+        <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
+          Indicators
+        </p>
+        <IndicatorPanel
+          name="RSI (14)"
+          description="Enable AI from settings to get a plain English explanation of what the RSI is telling you about this stock right now."
+        />
+        <IndicatorPanel
+          name="MACD"
+          description="Enable AI from settings to get a plain English explanation of what the MACD crossover means for this stock right now."
+        />
+      </div>
+
       {/* News */}
       <NewsBar />
     </div>
+    
   )
 }
