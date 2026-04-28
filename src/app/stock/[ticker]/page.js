@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import PriceChart from '@/app/components/stock/PriceChart'
+import CompanyStats from '@/app/components/stock/CompanyStats'
+import NewsBar from '@/app/components/stock/NewsBar'
+import BriefingCard from '@/app/components/ai/BriefingCard'
 
 export default function StockPage() {
   const { ticker } = useParams()
@@ -63,11 +66,17 @@ export default function StockPage() {
         </p>
       </div>
 
+      {/* Two column — stats left, AI briefing right */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
+        <CompanyStats stats={null} />
+        <BriefingCard />
+      </div>
+
       {/* Chart */}
       <PriceChart ticker={quote.ticker} />
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {/* Basic OHLCV stats */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
         {[
           { label: 'Open', value: quote.open != null ? `$${quote.open.toFixed(2)}` : 'N/A' },
           { label: 'High', value: quote.high != null ? `$${quote.high.toFixed(2)}` : 'N/A' },
@@ -81,6 +90,9 @@ export default function StockPage() {
           </div>
         ))}
       </div>
+
+      {/* News */}
+      <NewsBar />
     </div>
   )
 }
