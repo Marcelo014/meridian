@@ -115,7 +115,7 @@ export default function StockPage() {
       </div>
 
       {/* News */}
-      <NewsBar />
+      <NewsBar ticker={quote.ticker} />
 
       {/* Chat Tutor */}
       <ChatTutor />

@@ -1,21 +1,38 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
-const PLACEHOLDER_NEWS = [
-  { id: 1, headline: 'Apple reports record Q1 earnings, beats analyst expectations', source: 'Reuters', time: '2h ago' },
-  { id: 2, headline: 'iPhone 17 production ramps up ahead of fall launch', source: 'Bloomberg', time: '4h ago' },
-  { id: 3, headline: 'Apple expands AI features to more markets globally', source: 'CNBC', time: '6h ago' },
-  { id: 4, headline: 'Analyst raises AAPL price target to $220', source: 'Morgan Stanley', time: '8h ago' },
-]
-
-export default function NewsBar() {
+export default function NewsBar({ ticker }) {
   const [open, setOpen] = useState(false)
+  const [articles, setArticles] = useState([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!open || !ticker) return
+    let cancelled = false
+
+    async function fetchNews() {
+      setLoading(true)
+      try {
+        const res = await fetch(`/api/stock/news?ticker=${ticker}`)
+        const data = await res.json()
+        if (cancelled) return
+        setArticles(data.articles || [])
+      } catch (err) {
+        console.error('News fetch error:', err)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    fetchNews()
+    return () => { cancelled = true }
+  }, [open, ticker])
 
   return (
     <div className="rounded-xl mb-6"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-      
+
       {/* Toggle */}
       <button
         onClick={() => setOpen(!open)}
@@ -28,16 +45,23 @@ export default function NewsBar() {
       {/* News items */}
       {open && (
         <div className="px-4 pb-4 flex flex-col gap-3">
-          {PLACEHOLDER_NEWS.map(item => (
-            <div key={item.id} className="flex flex-col gap-1"
+          {loading && (
+            <p className="text-xs py-2" style={{ color: 'var(--text-muted)' }}>Loading news...</p>
+          )}
+          {!loading && articles.length === 0 && (
+            <p className="text-xs py-2" style={{ color: 'var(--text-muted)' }}>No news found.</p>
+          )}
+          {!loading && articles.map(item => (
+            <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer"
+              className="flex flex-col gap-1"
               style={{ borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
-              <p className="text-sm">{item.headline}</p>
+              <p className="text-sm hover:underline">{item.headline}</p>
               <div className="flex gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                 <span>{item.source}</span>
                 <span>·</span>
                 <span>{item.time}</span>
               </div>
-            </div>
+            </a>
           ))}
         </div>
       )}
