@@ -77,7 +77,7 @@ export default function StockPage() {
       {/* Two column — stats left, AI briefing right */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
         <CompanyStats stats={stats} />
-        <BriefingCard />
+      <BriefingCard ticker={ticker} quote={quote} stats={stats} />
       </div>
 
       {/* Chart */}
