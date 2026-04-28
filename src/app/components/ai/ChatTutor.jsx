@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-export default function ChatTutor() {
+export default function ChatTutor({ ticker, quote, stats }) {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState([
@@ -11,18 +11,43 @@ export default function ChatTutor() {
       text: 'Hi! I\'m your Meridian tutor. Ask me anything about what you\'re looking at.',
     }
   ])
+  const [loading, setLoading] = useState(false)
 
-  function handleSend(e) {
+  async function handleSend(e) {
     e.preventDefault()
-    if (!input.trim()) return
-    setMessages(prev => [...prev, { role: 'user', text: input }])
+    if (!input.trim() || loading) return
+
+    const userMessage = { role: 'user', text: input }
+    setMessages(prev => [...prev, userMessage])
     setInput('')
-    setTimeout(() => {
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        text: 'AI is currently off. Enable it from the AI settings page to get real responses.',
-      }])
-    }, 500)
+    setLoading(true)
+
+    try {
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [...messages, userMessage].map(m => ({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            content: m.text,
+          })),
+          ticker,
+          company: quote?.company,
+          price: quote?.price,
+          week_52_high: stats?.week_52_high,
+          week_52_low: stats?.week_52_low,
+          market_cap: stats?.market_cap,
+        })
+      })
+
+      const data = await res.json()
+      if (data.error) throw new Error(data.error)
+      setMessages(prev => [...prev, { role: 'assistant', text: data.reply }])
+    } catch (err) {
+      setMessages(prev => [...prev, { role: 'assistant', text: 'Sorry, something went wrong. Try again.' }])
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -39,14 +64,14 @@ export default function ChatTutor() {
           borderLeft: '1px solid var(--border)',
           pointerEvents: 'all',
         }}>
-        
+
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 flex-shrink-0"
           style={{ borderBottom: '1px solid var(--border)' }}>
           <p className="text-sm font-semibold">Chat Tutor</p>
           <span className="text-xs px-2 py-0.5 rounded-full"
-            style={{ background: 'var(--background)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-            AI Off
+            style={{ background: 'var(--background)', color: 'var(--accent)', border: '1px solid var(--border)' }}>
+            AI On
           </span>
         </div>
 
@@ -63,6 +88,14 @@ export default function ChatTutor() {
               </div>
             </div>
           ))}
+          {loading && (
+            <div className="flex justify-start">
+              <div className="rounded-xl px-3 py-2 text-sm"
+                style={{ background: 'var(--background)', color: 'var(--text-muted)' }}>
+                Thinking...
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Input */}
@@ -81,8 +114,9 @@ export default function ChatTutor() {
               outline: 'none',
             }}
           />
-          <button type="submit" className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{ background: 'var(--accent)', color: '#0e0e0e' }}>
+          <button type="submit" disabled={loading}
+            className="px-3 py-1.5 rounded-lg text-sm font-semibold"
+            style={{ background: 'var(--accent)', color: '#0e0e0e', opacity: loading ? 0.6 : 1 }}>
             Send
           </button>
         </form>
