@@ -12,21 +12,27 @@ import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
 export default function StockPage() {
   const { ticker } = useParams()
   const [quote, setQuote] = useState(null)
+  const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   useEffect(() => {
     let cancelled = false
 
-    async function fetchQuote() {
+    async function fetchData() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
-        const data = await res.json()
+        const [quoteRes, statsRes] = await Promise.all([
+          fetch(`/api/stock/quote?ticker=${ticker}`),
+          fetch(`/api/stock/details?ticker=${ticker}`)
+        ])
+        const quoteData = await quoteRes.json()
+        const statsData = await statsRes.json()
         if (cancelled) return
-        if (data.error) throw new Error(data.error)
-        setQuote(data)
+        if (quoteData.error) throw new Error(quoteData.error)
+        setQuote(quoteData)
+        setStats(statsData)
       } catch (err) {
         if (cancelled) return
         setError('Could not load stock data.')
@@ -35,7 +41,7 @@ export default function StockPage() {
       }
     }
 
-    const delay = setTimeout(fetchQuote, 400)
+    const delay = setTimeout(fetchData, 400)
     return () => {
       cancelled = true
       clearTimeout(delay)
@@ -70,7 +76,7 @@ export default function StockPage() {
 
       {/* Two column — stats left, AI briefing right */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
-        <CompanyStats stats={null} />
+        <CompanyStats stats={stats} />
         <BriefingCard />
       </div>
 
@@ -93,10 +99,7 @@ export default function StockPage() {
         ))}
       </div>
 
-{/* Chat Tutor */}
-      <ChatTutor />
-
-{/* Indicator Panels */}
+      {/* Indicator Panels */}
       <div className="mb-6">
         <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
           Indicators
@@ -113,7 +116,9 @@ export default function StockPage() {
 
       {/* News */}
       <NewsBar />
+
+      {/* Chat Tutor */}
+      <ChatTutor />
     </div>
-    
   )
 }
