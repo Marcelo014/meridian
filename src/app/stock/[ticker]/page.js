@@ -13,6 +13,7 @@ export default function StockPage() {
   const { ticker } = useParams()
   const [quote, setQuote] = useState(null)
   const [stats, setStats] = useState(null)
+  const [candles, setCandles] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -23,16 +24,19 @@ export default function StockPage() {
       setLoading(true)
       setError(null)
       try {
-        const [quoteRes, statsRes] = await Promise.all([
+        const [quoteRes, statsRes, historyRes] = await Promise.all([
           fetch(`/api/stock/quote?ticker=${ticker}`),
-          fetch(`/api/stock/details?ticker=${ticker}`)
+          fetch(`/api/stock/details?ticker=${ticker}`),
+          fetch(`/api/stock/history?ticker=${ticker}&range=3M`),
         ])
         const quoteData = await quoteRes.json()
         const statsData = await statsRes.json()
+        const historyData = await historyRes.json()
         if (cancelled) return
         if (quoteData.error) throw new Error(quoteData.error)
         setQuote(quoteData)
         setStats(statsData)
+        setCandles(historyData.candles || [])
       } catch (err) {
         if (cancelled) return
         setError('Could not load stock data.')
@@ -77,11 +81,11 @@ export default function StockPage() {
       {/* Two column — stats left, AI briefing right */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
         <CompanyStats stats={stats} />
-      <BriefingCard ticker={ticker} quote={quote} stats={stats} />
+        <BriefingCard ticker={ticker} quote={quote} stats={stats} />
       </div>
 
       {/* Chart */}
-      <PriceChart ticker={quote.ticker} />
+      <PriceChart ticker={quote.ticker} candles={candles} />
 
       {/* Basic OHLCV stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
@@ -106,10 +110,12 @@ export default function StockPage() {
         </p>
         <IndicatorPanel
           name="RSI (14)"
+          candles={candles}
           description="Enable AI from settings to get a plain English explanation of what the RSI is telling you about this stock right now."
         />
         <IndicatorPanel
           name="MACD"
+          candles={candles}
           description="Enable AI from settings to get a plain English explanation of what the MACD crossover means for this stock right now."
         />
       </div>

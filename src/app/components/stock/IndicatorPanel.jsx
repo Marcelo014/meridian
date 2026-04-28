@@ -1,21 +1,30 @@
-export default function IndicatorPanel({ name, description }) {
+'use client'
+
+import RSIChart from './RSIChart'
+import MACDChart from './MACDChart'
+
+export default function IndicatorPanel({ name, description, candles }) {
+  const hasData = candles && candles.length > 0
+
   return (
     <div className="rounded-xl p-4 mb-4"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-semibold">{name}</p>
-        <span className="text-xs px-2 py-0.5 rounded-full"
-          style={{ background: 'var(--background)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-          Customize
-        </span>
       </div>
 
-      {/* Placeholder chart area */}
-      <div className="rounded-lg flex items-center justify-center mb-3"
-        style={{ background: 'var(--background)', height: '100px', border: '1px solid var(--border)' }}>
-        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          {name} chart will render here
-        </p>
+      {/* Chart area */}
+      <div className="rounded-lg mb-3 overflow-hidden"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>
+        {!hasData ? (
+          <div className="flex items-center justify-center h-24">
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Loading chart...</p>
+          </div>
+        ) : name.startsWith('RSI') ? (
+          <RSIChart candles={candles} />
+        ) : (
+          <MACDChart candles={candles} />
+        )}
       </div>
 
       {/* AI explanation area */}

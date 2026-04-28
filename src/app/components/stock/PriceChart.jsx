@@ -5,12 +5,13 @@ import { createChart, CandlestickSeries } from 'lightweight-charts'
 
 const RANGES = ['1W', '1M', '3M', '1Y']
 
-export default function PriceChart({ ticker }) {
+export default function PriceChart({ ticker, candles: initialCandles }) {
   const chartContainerRef = useRef(null)
   const chartRef = useRef(null)
   const seriesRef = useRef(null)
-  const [range, setRange] = useState('1M')
-  const [loading, setLoading] = useState(true)
+  const [range, setRange] = useState('3M')
+  const [candles, setCandles] = useState(initialCandles || [])
+  const [loading, setLoading] = useState(false)
 
   // Initialize chart once
   useEffect(() => {
@@ -29,13 +30,8 @@ export default function PriceChart({ ticker }) {
         vertLine: { color: '#34d399' },
         horzLine: { color: '#34d399' },
       },
-      rightPriceScale: {
-        borderColor: '#2a2a2a',
-      },
-      timeScale: {
-        borderColor: '#2a2a2a',
-        timeVisible: true,
-      },
+      rightPriceScale: { borderColor: '#2a2a2a' },
+      timeScale: { borderColor: '#2a2a2a', timeVisible: true },
       width: chartContainerRef.current.clientWidth,
       height: 400,
     })
@@ -52,7 +48,6 @@ export default function PriceChart({ ticker }) {
     chartRef.current = chart
     seriesRef.current = series
 
-    // Resize observer
     const observer = new ResizeObserver(() => {
       if (chartContainerRef.current) {
         chart.applyOptions({ width: chartContainerRef.current.clientWidth })
@@ -66,9 +61,17 @@ export default function PriceChart({ ticker }) {
     }
   }, [])
 
-  // Fetch data when ticker or range changes
+  // Set initial candles from props
   useEffect(() => {
-    if (!seriesRef.current) return
+    if (!seriesRef.current || !initialCandles?.length) return
+    seriesRef.current.setData(initialCandles)
+    chartRef.current.timeScale().fitContent()
+    setCandles(initialCandles)
+  }, [initialCandles])
+
+  // Fetch new candles when range changes
+  useEffect(() => {
+    if (!seriesRef.current || range === '3M') return
     let cancelled = false
 
     async function fetchHistory() {
@@ -77,9 +80,10 @@ export default function PriceChart({ ticker }) {
         const res = await fetch(`/api/stock/history?ticker=${ticker}&range=${range}`)
         const data = await res.json()
         if (cancelled) return
-        if (data.candles && data.candles.length > 0) {
+        if (data.candles?.length) {
           seriesRef.current.setData(data.candles)
           chartRef.current.timeScale().fitContent()
+          setCandles(data.candles)
         }
       } catch (err) {
         console.error('Chart fetch error:', err)
@@ -99,11 +103,8 @@ export default function PriceChart({ ticker }) {
     <div className="rounded-xl p-4 mb-6"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
 
-      {/* Range toggles */}
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
-          Price Chart
-        </p>
+        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>Price Chart</p>
         <div className="flex gap-1">
           {RANGES.map(r => (
             <button
@@ -122,7 +123,6 @@ export default function PriceChart({ ticker }) {
         </div>
       </div>
 
-      {/* Chart */}
       <div className="relative">
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center z-10 rounded-lg"
