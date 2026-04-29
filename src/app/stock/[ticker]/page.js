@@ -9,6 +9,7 @@ import BriefingCard from '@/app/components/ai/BriefingCard'
 import ChatTutor from '@/app/components/ai/ChatTutor'
 import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
 import { calculateRSI, calculateMACD } from '@/lib/indicators'
+import { useAI } from '@/lib/aiContext'
 
 export default function StockPage() {
   const { ticker } = useParams()
@@ -20,6 +21,7 @@ export default function StockPage() {
   const [latestMACD, setLatestMACD] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const { capabilities } = useAI()
 
   // Initial data fetch
   useEffect(() => {
@@ -114,8 +116,17 @@ export default function StockPage() {
   )
 
   if (error) return (
-    <div className="flex items-center justify-center mt-32">
-      <p style={{ color: 'var(--loss)' }}>{error}</p>
+    <div className="flex flex-col items-center justify-center mt-32 gap-3">
+      <p className="text-4xl">📉</p>
+      <p className="text-lg font-semibold">Couldn't load {ticker}</p>
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+        This ticker may not exist or data is temporarily unavailable.
+      </p>
+      <a href="/"
+        className="mt-2 px-4 py-2 rounded-lg text-sm font-semibold"
+        style={{ background: 'var(--accent)', color: '#0e0e0e' }}>
+        Go home
+      </a>
     </div>
   )
 
@@ -134,7 +145,7 @@ export default function StockPage() {
       </div>
 
       {/* Two column — stats left, AI briefing right */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
+      <div className={`grid grid-cols-1 gap-4 mb-6 ${capabilities.briefing ? 'sm:grid-cols-2' : ''}`}>
         <CompanyStats stats={stats} />
         <BriefingCard ticker={ticker} quote={quote} stats={stats} />
       </div>

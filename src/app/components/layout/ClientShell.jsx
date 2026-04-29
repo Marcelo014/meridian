@@ -3,6 +3,7 @@
 import { AIProvider } from '@/lib/aiContext'
 import TopBar from './TopBar'
 import Sidebar from './Sidebar'
+import PageTransition from './PageTransition'
 
 export default function ClientShell({ children }) {
   return (
@@ -10,7 +11,9 @@ export default function ClientShell({ children }) {
       <TopBar />
       <Sidebar />
       <main className="ml-56 mt-14 p-6 min-h-screen">
-        {children}
+        <PageTransition>
+          {children}
+        </PageTransition>
       </main>
     </AIProvider>
   )

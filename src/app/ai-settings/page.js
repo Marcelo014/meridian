@@ -78,7 +78,7 @@ export default function AISettingsPage() {
       </div>
 
       {/* Master toggle */}
-      <div className="rounded-xl p-5 mb-6 flex items-center justify-between"
+      <div className="hover-lift rounded-xl p-5 mb-6 flex items-center justify-between"
         style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
         <div>
           <p className="font-semibold mb-1">AI Features</p>
@@ -95,7 +95,7 @@ export default function AISettingsPage() {
       <div className="flex flex-col gap-3">
         {AI_CAPABILITIES.map(cap => (
           <div key={cap.id}
-            className="rounded-xl p-4 flex items-center justify-between gap-4"
+            className="hover-lift rounded-xl p-4 flex items-center justify-between gap-4"
             style={{
               background: 'var(--surface)',
               border: '1px solid var(--border)',

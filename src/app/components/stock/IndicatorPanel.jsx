@@ -11,7 +11,6 @@ export default function IndicatorPanel({ name, candles, ticker, company }) {
   const [explanation, setExplanation] = useState(null)
   const [loading, setLoading] = useState(false)
   const hasData = candles && candles.length > 0
-
   const isRSI = name.startsWith('RSI')
 
   function getLatestValue() {
@@ -59,13 +58,12 @@ export default function IndicatorPanel({ name, candles, ticker, company }) {
   }, [capabilities.indicators, ticker, hasData])
 
   return (
-    <div className="rounded-xl p-4 mb-4"
+    <div className="hover-lift rounded-xl p-4 mb-4"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-semibold">{name}</p>
       </div>
 
-      {/* Chart area */}
       <div className="rounded-lg mb-3 overflow-hidden"
         style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>
         {!hasData ? (
@@ -79,7 +77,6 @@ export default function IndicatorPanel({ name, candles, ticker, company }) {
         )}
       </div>
 
-      {/* AI explanation — only when enabled */}
       {capabilities.indicators && (
         <div className="rounded-lg p-3"
           style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>

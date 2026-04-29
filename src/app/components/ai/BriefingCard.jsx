@@ -42,7 +42,7 @@ export default function BriefingCard({ ticker, quote, stats }) {
   }
 
   return (
-    <div className="rounded-xl p-4 mb-6"
+    <div className="hover-lift rounded-xl p-4 mb-6"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
