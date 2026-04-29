@@ -142,8 +142,8 @@ export default function StockPage() {
         <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
           Indicators
         </p>
-        <IndicatorPanel name="RSI (14)" candles={candles} />
-        <IndicatorPanel name="MACD" candles={candles} />
+       <IndicatorPanel name="RSI (14)" candles={candles} ticker={ticker} company={quote.company} />
+        <IndicatorPanel name="MACD" candles={candles} ticker={ticker} company={quote.company} />
       </div>
 
       {/* News */}
