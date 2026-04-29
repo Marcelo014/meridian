@@ -8,15 +8,20 @@ import NewsBar from '@/app/components/stock/NewsBar'
 import BriefingCard from '@/app/components/ai/BriefingCard'
 import ChatTutor from '@/app/components/ai/ChatTutor'
 import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
+import { calculateRSI, calculateMACD } from '@/lib/indicators'
 
 export default function StockPage() {
   const { ticker } = useParams()
   const [quote, setQuote] = useState(null)
   const [stats, setStats] = useState(null)
   const [candles, setCandles] = useState([])
+  const [news, setNews] = useState([])
+  const [latestRSI, setLatestRSI] = useState(null)
+  const [latestMACD, setLatestMACD] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  // Initial data fetch
   useEffect(() => {
     let cancelled = false
 
@@ -24,19 +29,30 @@ export default function StockPage() {
       setLoading(true)
       setError(null)
       try {
-        const [quoteRes, statsRes, historyRes] = await Promise.all([
+        const [quoteRes, statsRes, historyRes, newsRes] = await Promise.all([
           fetch(`/api/stock/quote?ticker=${ticker}`),
           fetch(`/api/stock/details?ticker=${ticker}`),
           fetch(`/api/stock/history?ticker=${ticker}&range=3M`),
+          fetch(`/api/stock/news?ticker=${ticker}`),
         ])
         const quoteData = await quoteRes.json()
         const statsData = await statsRes.json()
         const historyData = await historyRes.json()
+        const newsData = await newsRes.json()
         if (cancelled) return
         if (quoteData.error) throw new Error(quoteData.error)
         setQuote(quoteData)
         setStats(statsData)
-        setCandles(historyData.candles || [])
+        setNews(newsData.articles || [])
+
+        const candleData = historyData.candles || []
+        setCandles(candleData)
+
+        const closes = candleData.map(c => c.close)
+        const rsiValues = calculateRSI(closes)
+        const macdValues = calculateMACD(closes)
+        setLatestRSI(rsiValues[rsiValues.length - 1] ?? null)
+        setLatestMACD(macdValues[macdValues.length - 1] ?? null)
       } catch (err) {
         if (cancelled) return
         setError('Could not load stock data.')
@@ -51,6 +67,24 @@ export default function StockPage() {
       clearTimeout(delay)
     }
   }, [ticker])
+
+  // Poll for fresh quote every 30 seconds
+  useEffect(() => {
+    if (!quote) return
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
+        const data = await res.json()
+        if (data.error) return
+        setQuote(data)
+      } catch (err) {
+        console.error('Poll error:', err)
+      }
+    }, 30000)
+
+    return () => clearInterval(interval)
+  }, [ticker, quote])
 
   if (loading) return (
     <div className="flex items-center justify-center mt-32">
@@ -108,23 +142,15 @@ export default function StockPage() {
         <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
           Indicators
         </p>
-        <IndicatorPanel
-          name="RSI (14)"
-          candles={candles}
-          description="Enable AI from settings to get a plain English explanation of what the RSI is telling you about this stock right now."
-        />
-        <IndicatorPanel
-          name="MACD"
-          candles={candles}
-          description="Enable AI from settings to get a plain English explanation of what the MACD crossover means for this stock right now."
-        />
+        <IndicatorPanel name="RSI (14)" candles={candles} />
+        <IndicatorPanel name="MACD" candles={candles} />
       </div>
 
       {/* News */}
-      <NewsBar ticker={quote.ticker} />
+      <NewsBar news={news} />
 
       {/* Chat Tutor */}
-      <ChatTutor ticker={ticker} quote={quote} stats={stats} />
+      <ChatTutor ticker={ticker} quote={quote} stats={stats} news={news} rsi={latestRSI} macd={latestMACD} />
     </div>
   )
 }

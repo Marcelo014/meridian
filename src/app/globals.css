@@ -12,6 +12,18 @@
   --loss: #f87171;
 }
 
+:root.light {
+  --background: #f9fafb;
+  --surface: #ffffff;
+  --border: #e5e7eb;
+  --accent: #059669;
+  --accent-hover: #34d399;
+  --text-primary: #111827;
+  --text-muted: #6b7280;
+  --gain: #16a34a;
+  --loss: #dc2626;
+}
+
 * {
   box-sizing: border-box;
 }

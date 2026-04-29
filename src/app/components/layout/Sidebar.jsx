@@ -8,19 +8,22 @@ export default function Sidebar() {
   const [watchlist, setWatchlist] = useState([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    async function fetchWatchlist() {
-      try {
-        const res = await fetch('/api/stock/watchlist')
-        const data = await res.json()
-        setWatchlist(data.watchlist || [])
-      } catch (err) {
-        console.error('Watchlist fetch error:', err)
-      } finally {
-        setLoading(false)
-      }
+  async function fetchWatchlist() {
+    try {
+      const res = await fetch('/api/stock/watchlist')
+      const data = await res.json()
+      setWatchlist(data.watchlist || [])
+    } catch (err) {
+      console.error('Watchlist fetch error:', err)
+    } finally {
+      setLoading(false)
     }
+  }
+
+  useEffect(() => {
     fetchWatchlist()
+    const interval = setInterval(fetchWatchlist, 60000)
+    return () => clearInterval(interval)
   }, [])
 
   return (

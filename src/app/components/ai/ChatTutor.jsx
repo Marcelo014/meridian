@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useAI } from '@/lib/aiContext'
 
-export default function ChatTutor({ ticker, quote, stats }) {
+export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
   const { capabilities } = useAI()
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
@@ -38,9 +38,16 @@ export default function ChatTutor({ ticker, quote, stats }) {
           ticker,
           company: quote?.company,
           price: quote?.price,
+          open: quote?.open,
+          high: quote?.high,
+          low: quote?.low,
+          volume: quote?.volume,
           week_52_high: stats?.week_52_high,
           week_52_low: stats?.week_52_low,
           market_cap: stats?.market_cap,
+          news,
+          rsi,
+          macd,
         })
       })
 
