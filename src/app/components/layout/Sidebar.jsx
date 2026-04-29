@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, usePathname } from 'next/navigation'
 
 export default function Sidebar() {
   const router = useRouter()
+  const pathname = usePathname()
   const [watchlist, setWatchlist] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -36,32 +37,41 @@ export default function Sidebar() {
       </p>
 
       {loading && (
-        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Loading...</p>
+        <div className="flex flex-col gap-2">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="rounded-lg h-12 animate-pulse"
+              style={{ background: 'var(--border)' }} />
+          ))}
+        </div>
       )}
 
       <div className="flex flex-col gap-1">
-        {watchlist.map((stock) => (
-          <button
-            key={stock.ticker}
-            onClick={() => router.push(`/stock/${stock.ticker}`)}
-            className="flex items-center justify-between px-3 py-2 rounded-lg text-sm w-full text-left"
-            style={{ background: 'transparent' }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'var(--background)' }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
-          >
-            <span className="font-mono font-semibold">{stock.ticker}</span>
-            <div className="text-right">
-              <p className="font-mono text-xs">
-                {stock.price != null ? `$${stock.price.toFixed(2)}` : 'N/A'}
-              </p>
-              <p className="text-xs" style={{
-                color: stock.change == null ? 'var(--text-muted)' : stock.change >= 0 ? 'var(--gain)' : 'var(--loss)'
-              }}>
-                {stock.change != null ? `${stock.change >= 0 ? '+' : ''}${stock.change}%` : 'N/A'}
-              </p>
-            </div>
-          </button>
-        ))}
+        {watchlist.map((stock) => {
+          const isActive = pathname === `/stock/${stock.ticker}`
+          return (
+            <button
+              key={stock.ticker}
+              onClick={() => router.push(`/stock/${stock.ticker}`)}
+              className="hover-lift flex items-center justify-between px-3 py-2 rounded-lg text-sm w-full text-left"
+              style={{
+                background: isActive ? 'var(--background)' : 'transparent',
+                borderLeft: isActive ? '2px solid var(--accent)' : '2px solid transparent',
+              }}
+            >
+              <span className="font-mono font-semibold">{stock.ticker}</span>
+              <div className="text-right">
+                <p className="font-mono text-xs">
+                  {stock.price != null ? `$${stock.price.toFixed(2)}` : 'N/A'}
+                </p>
+                <p className="text-xs" style={{
+                  color: stock.change == null ? 'var(--text-muted)' : stock.change >= 0 ? 'var(--gain)' : 'var(--loss)'
+                }}>
+                  {stock.change != null ? `${stock.change >= 0 ? '+' : ''}${stock.change}%` : 'N/A'}
+                </p>
+              </div>
+            </button>
+          )
+        })}
       </div>
     </aside>
   )

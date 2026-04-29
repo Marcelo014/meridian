@@ -33,3 +33,41 @@ body {
   color: var(--text-primary);
   font-family: 'Inter', sans-serif;
 }
+
+/* Global hover lift on all buttons and links */
+button, a {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  cursor: pointer;
+}
+
+button:hover, a:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+button:active, a:active {
+  transform: translateY(0px);
+  box-shadow: none;
+}
+
+button:disabled {
+  transform: none;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Hover lift utility class for cards */
+.hover-lift {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* Search input focus */
+input:focus {
+  outline: none;
+  border-color: var(--accent) !important;
+}

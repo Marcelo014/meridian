@@ -13,10 +13,10 @@ export default function Home() {
         </p>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex gap-3 flex-wrap justify-center">
         {['AAPL', 'TSLA', 'NVDA', 'MSFT'].map(ticker => (
           <Link key={ticker} href={`/stock/${ticker}`}
-            className="px-4 py-2 rounded-lg text-sm font-mono font-semibold"
+            className="hover-lift px-4 py-2 rounded-lg text-sm font-mono font-semibold"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>
             {ticker}
           </Link>

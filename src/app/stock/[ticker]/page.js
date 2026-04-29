@@ -87,8 +87,29 @@ export default function StockPage() {
   }, [ticker, quote])
 
   if (loading) return (
-    <div className="flex items-center justify-center mt-32">
-      <p style={{ color: 'var(--text-muted)' }}>Loading {ticker}...</p>
+    <div className="max-w-4xl mx-auto animate-pulse">
+      {/* Header skeleton */}
+      <div className="mb-8">
+        <div className="h-4 w-16 rounded mb-2" style={{ background: 'var(--border)' }} />
+        <div className="h-8 w-48 rounded mb-2" style={{ background: 'var(--border)' }} />
+        <div className="h-12 w-36 rounded" style={{ background: 'var(--border)' }} />
+      </div>
+
+      {/* Two column skeleton */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
+        <div className="h-40 rounded-xl" style={{ background: 'var(--border)' }} />
+        <div className="h-40 rounded-xl" style={{ background: 'var(--border)' }} />
+      </div>
+
+      {/* Chart skeleton */}
+      <div className="h-64 rounded-xl mb-6" style={{ background: 'var(--border)' }} />
+
+      {/* Stats skeleton */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
+        {[...Array(4)].map((_, i) => (
+          <div key={i} className="h-20 rounded-xl" style={{ background: 'var(--border)' }} />
+        ))}
+      </div>
     </div>
   )
 
@@ -129,7 +150,7 @@ export default function StockPage() {
           { label: 'Low', value: quote.low != null ? `$${quote.low.toFixed(2)}` : 'N/A' },
           { label: 'Volume', value: quote.volume != null ? quote.volume.toLocaleString() : 'N/A' },
         ].map(({ label, value }) => (
-          <div key={label} className="rounded-xl p-4"
+          <div key={label} className="hover-lift rounded-xl p-4"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
             <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>{label}</p>
             <p className="text-lg font-mono font-semibold">{value}</p>
@@ -142,7 +163,7 @@ export default function StockPage() {
         <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
           Indicators
         </p>
-       <IndicatorPanel name="RSI (14)" candles={candles} ticker={ticker} company={quote.company} />
+        <IndicatorPanel name="RSI (14)" candles={candles} ticker={ticker} company={quote.company} />
         <IndicatorPanel name="MACD" candles={candles} ticker={ticker} company={quote.company} />
       </div>
 
