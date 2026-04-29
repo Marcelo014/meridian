@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import { useAI } from '@/lib/aiContext'
 
 export default function ChatTutor({ ticker, quote, stats }) {
+  const { capabilities } = useAI()
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState([
@@ -12,6 +14,8 @@ export default function ChatTutor({ ticker, quote, stats }) {
     }
   ])
   const [loading, setLoading] = useState(false)
+
+  if (!capabilities.chat) return null
 
   async function handleSend(e) {
     e.preventDefault()

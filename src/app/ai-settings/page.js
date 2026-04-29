@@ -1,27 +1,27 @@
 'use client'
 
-import { useState } from 'react'
+import { useAI } from '@/lib/aiContext'
 
 const AI_CAPABILITIES = [
   {
     id: 'briefing',
     name: 'Stock Briefing',
-    description: 'Plain English summary of what is happening with a ticker right now.',
+    description: 'Plain English summary of what is happening with a ticker right now. Appears as a card on every stock page.',
   },
   {
     id: 'indicators',
     name: 'Indicator Explainers',
-    description: 'Contextual teaching of what each indicator means for this specific stock at this moment.',
+    description: 'Contextual explanation of what RSI and MACD are telling you about this specific stock at this moment.',
   },
   {
     id: 'news',
     name: 'News Context',
-    description: 'Connects price movements to relevant headlines so you understand the why.',
+    description: 'Connects price movements to relevant headlines so you understand the why behind the numbers.',
   },
   {
     id: 'chat',
     name: 'Chat Tutor',
-    description: 'Persistent chat panel — ask anything about what you are looking at without leaving the stock view.',
+    description: 'A persistent chat panel on every stock page. Ask anything about what you are looking at.',
   },
   {
     id: 'glossary',
@@ -31,12 +31,12 @@ const AI_CAPABILITIES = [
   {
     id: 'debrief',
     name: 'Paper Trading Debrief',
-    description: 'AI post-mortem after closing a trade, explaining what indicators were saying at buy and sell moments.',
+    description: 'AI post-mortem after closing a paper trade, explaining what the indicators were saying at buy and sell moments.',
   },
   {
     id: 'observer',
     name: 'Silent Observer',
-    description: 'Passively learns from your behavior to improve insights over time. Can be turned off at any time.',
+    description: 'Passively learns from your behavior over time to improve insights. Can be turned off at any time.',
   },
   {
     id: 'adaptive',
@@ -66,26 +66,10 @@ function Toggle({ enabled, onToggle, disabled }) {
 }
 
 export default function AISettingsPage() {
-  const [masterOn, setMasterOn] = useState(false)
-  const [capabilities, setCapabilities] = useState(
-    Object.fromEntries(AI_CAPABILITIES.map(c => [c.id, false]))
-  )
-
-  function toggleCapability(id) {
-    setCapabilities(prev => ({ ...prev, [id]: !prev[id] }))
-  }
-
-  function handleMasterToggle() {
-    const next = !masterOn
-    setMasterOn(next)
-    if (!next) {
-      setCapabilities(Object.fromEntries(AI_CAPABILITIES.map(c => [c.id, false])))
-    }
-  }
+  const { masterOn, capabilities, toggleMaster, toggleCapability } = useAI()
 
   return (
     <div className="max-w-2xl mx-auto">
-      {/* Page header */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold mb-1">AI Settings</h1>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -101,10 +85,10 @@ export default function AISettingsPage() {
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
             {masterOn
               ? 'AI is active. Toggle individual features below.'
-              : 'AI is off. Turn on to enable all features below.'}
+              : 'AI is off. The app works fully without it.'}
           </p>
         </div>
-        <Toggle enabled={masterOn} onToggle={handleMasterToggle} />
+        <Toggle enabled={masterOn} onToggle={toggleMaster} />
       </div>
 
       {/* Individual capabilities */}
@@ -130,7 +114,6 @@ export default function AISettingsPage() {
         ))}
       </div>
 
-      {/* Note */}
       <p className="text-xs mt-6 text-center" style={{ color: 'var(--text-muted)' }}>
         Preferences will be saved to your profile once auth is set up.
       </p>

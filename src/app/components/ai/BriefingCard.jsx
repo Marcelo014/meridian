@@ -1,11 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import { useAI } from '@/lib/aiContext'
 
 export default function BriefingCard({ ticker, quote, stats }) {
+  const { capabilities } = useAI()
   const [briefing, setBriefing] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+
+  if (!capabilities.briefing) return null
 
   async function fetchBriefing() {
     setLoading(true)
@@ -62,24 +66,19 @@ export default function BriefingCard({ ticker, quote, stats }) {
         )}
       </div>
 
+      {loading && (
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Generating briefing...</p>
+      )}
+      {error && (
+        <p className="text-sm" style={{ color: 'var(--loss)' }}>{error}</p>
+      )}
+      {briefing && (
+        <p className="text-sm leading-relaxed">{briefing}</p>
+      )}
       {!briefing && !loading && !error && (
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
           Get a plain English summary of what is happening with this stock right now.
         </p>
-      )}
-
-      {loading && (
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          Generating briefing...
-        </p>
-      )}
-
-      {error && (
-        <p className="text-sm" style={{ color: 'var(--loss)' }}>{error}</p>
-      )}
-
-      {briefing && (
-        <p className="text-sm leading-relaxed">{briefing}</p>
       )}
     </div>
   )
