@@ -23,7 +23,7 @@ export default function Sidebar() {
 
   useEffect(() => {
     fetchWatchlist()
-    const interval = setInterval(fetchWatchlist, 60000)
+    const interval = setInterval(fetchWatchlist, 30000)
     return () => clearInterval(interval)
   }, [])
 

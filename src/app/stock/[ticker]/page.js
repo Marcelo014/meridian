@@ -63,11 +63,8 @@ export default function StockPage() {
       }
     }
 
-    const delay = setTimeout(fetchData, 400)
-    return () => {
-      cancelled = true
-      clearTimeout(delay)
-    }
+    fetchData()
+    return () => { cancelled = true }
   }, [ticker])
 
   // Poll for fresh quote every 30 seconds
@@ -83,7 +80,7 @@ export default function StockPage() {
       } catch (err) {
         console.error('Poll error:', err)
       }
-    }, 30000)
+    }, 10000)
 
     return () => clearInterval(interval)
   }, [ticker, quote])
