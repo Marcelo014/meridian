@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { UserButton, useAuth } from '@clerk/nextjs'
 
 export default function TopBar() {
   const [query, setQuery] = useState('')
   const [light, setLight] = useState(false)
   const router = useRouter()
+  const { userId, isLoaded } = useAuth()
 
   useEffect(() => {
     const saved = localStorage.getItem('theme')
@@ -76,6 +78,15 @@ export default function TopBar() {
           style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
           AI
         </a>
+        {isLoaded && (userId ? (
+          <UserButton afterSignOutUrl="/" />
+        ) : (
+          <a href="/sign-in"
+            className="btn text-sm font-semibold px-3 py-1.5 rounded-lg"
+            style={{ background: 'var(--accent)', color: '#0e0e0e' }}>
+            Sign in
+          </a>
+        ))}
       </div>
     </header>
   )
