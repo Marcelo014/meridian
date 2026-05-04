@@ -29,7 +29,7 @@ export default function Home() {
       </div>
 
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-        15-minute delayed data · Powered by Polygon.io
+        15-minute delayed data · Powered by Polygon.io · © 2026 Meridian
       </p>
     </div>
   )
