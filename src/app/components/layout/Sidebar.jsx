@@ -2,16 +2,23 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
+import { useAuth } from '@clerk/nextjs'
 
 export default function Sidebar() {
   const router = useRouter()
   const pathname = usePathname()
+  const { isLoaded, userId } = useAuth()
   const [watchlist, setWatchlist] = useState([])
   const [loading, setLoading] = useState(true)
 
   async function fetchWatchlist() {
+    if (!userId) {
+      setWatchlist([])
+      setLoading(false)
+      return
+    }
     try {
-      const res = await fetch('/api/stock/watchlist')
+      const res = await fetch('/api/watchlist')
       if (!res.ok) {
         setLoading(false)
         return
@@ -26,10 +33,12 @@ export default function Sidebar() {
   }
 
   useEffect(() => {
+    if (!isLoaded) return
     fetchWatchlist()
+    if (!userId) return
     const interval = setInterval(fetchWatchlist, 30000)
     return () => clearInterval(interval)
-  }, [])
+  }, [isLoaded, userId])
 
   return (
     <aside className="fixed left-0 top-14 bottom-0 w-56 overflow-y-auto p-4"
@@ -40,13 +49,25 @@ export default function Sidebar() {
         Watchlist
       </p>
 
-      {loading && (
+      {loading && userId && (
         <div className="flex flex-col gap-2">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="rounded-lg h-12 animate-pulse"
               style={{ background: 'var(--border)' }} />
           ))}
         </div>
+      )}
+
+      {!loading && !userId && (
+        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          Sign in to build your watchlist.
+        </p>
+      )}
+
+      {!loading && userId && watchlist.length === 0 && (
+        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          Your watchlist is empty. Add tickers from any stock page.
+        </p>
       )}
 
       <div className="flex flex-col gap-1">
