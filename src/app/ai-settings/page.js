@@ -66,7 +66,7 @@ function Toggle({ enabled, onToggle, disabled }) {
 }
 
 export default function AISettingsPage() {
-  const { masterOn, capabilities, toggleMaster, toggleCapability } = useAI()
+  const { masterOn, capabilities, toggleMaster, toggleCapability, saveError, clearSaveError } = useAI()
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -76,6 +76,21 @@ export default function AISettingsPage() {
           Control how Meridian uses AI to help you understand the market.
         </p>
       </div>
+
+      {saveError && (
+        <div className="rounded-xl p-4 mb-6 flex items-center justify-between gap-4"
+          style={{
+            background: 'var(--surface)',
+            border: '1px solid var(--loss)',
+          }}>
+          <p className="text-sm" style={{ color: 'var(--loss)' }}>{saveError}</p>
+          <button onClick={clearSaveError}
+            className="text-xs px-3 py-1 rounded-lg flex-shrink-0"
+            style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Master toggle */}
       <div className="hover-lift rounded-xl p-5 mb-6 flex items-center justify-between"
@@ -115,7 +130,7 @@ export default function AISettingsPage() {
       </div>
 
       <p className="text-xs mt-6 text-center" style={{ color: 'var(--text-muted)' }}>
-        Preferences will be saved to your profile once auth is set up.
+        Your preferences sync across devices automatically.
       </p>
     </div>
   )

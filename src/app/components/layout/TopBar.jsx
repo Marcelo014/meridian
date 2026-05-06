@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { UserButton, useAuth } from '@clerk/nextjs'
 
@@ -40,7 +41,10 @@ export default function TopBar() {
   return (
     <header style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}
       className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 h-14">
-      <span style={{ color: 'var(--accent)' }} className="text-lg font-bold tracking-tight">Meridian</span>
+      <Link href="/" style={{ color: 'var(--accent)' }}
+        className="text-lg font-bold tracking-tight hover:opacity-80 transition-opacity">
+        Meridian
+      </Link>
       <form onSubmit={handleSearch} className="flex gap-2">
         <input
           type="text"

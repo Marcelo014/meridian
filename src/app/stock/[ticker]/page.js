@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
+import { useAuth } from '@clerk/nextjs'
 import PriceChart from '@/app/components/stock/PriceChart'
 import CompanyStats from '@/app/components/stock/CompanyStats'
 import NewsBar from '@/app/components/stock/NewsBar'
@@ -13,6 +14,7 @@ import { useAI } from '@/lib/aiContext'
 
 export default function StockPage() {
   const { ticker } = useParams()
+  const { userId } = useAuth()
   const [quote, setQuote] = useState(null)
   const [stats, setStats] = useState(null)
   const [candles, setCandles] = useState([])
@@ -21,6 +23,8 @@ export default function StockPage() {
   const [latestMACD, setLatestMACD] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [inWatchlist, setInWatchlist] = useState(false)
+  const [watchlistBusy, setWatchlistBusy] = useState(false)
   const { capabilities } = useAI()
 
   // Initial data fetch
@@ -73,7 +77,7 @@ export default function StockPage() {
     return () => { cancelled = true }
   }, [ticker])
 
-  // Poll for fresh quote every 30 seconds
+  // Poll for fresh quote every 10 seconds
   useEffect(() => {
     if (!quote) return
 
@@ -92,25 +96,83 @@ export default function StockPage() {
     return () => clearInterval(interval)
   }, [ticker, quote])
 
+  // Check whether this ticker is in the user's watchlist
+  const refreshWatchlistStatus = useCallback(async () => {
+    if (!userId || !ticker) {
+      setInWatchlist(false)
+      return
+    }
+    try {
+      const res = await fetch('/api/watchlist')
+      if (!res.ok) {
+        setInWatchlist(false)
+        return
+      }
+      const data = await res.json()
+      const tickers = (data.watchlist || []).map(s => s.ticker)
+      setInWatchlist(tickers.includes(ticker.toString().toUpperCase()))
+    } catch {
+      setInWatchlist(false)
+    }
+  }, [userId, ticker])
+
+  useEffect(() => {
+    refreshWatchlistStatus()
+  }, [refreshWatchlistStatus])
+
+  // Listen for changes from sidebar (or anywhere else)
+  useEffect(() => {
+    function handleChanged() {
+      refreshWatchlistStatus()
+    }
+    window.addEventListener('watchlist:changed', handleChanged)
+    return () => window.removeEventListener('watchlist:changed', handleChanged)
+  }, [refreshWatchlistStatus])
+
+  async function toggleWatchlist() {
+    if (!userId || watchlistBusy) return
+    const upperTicker = ticker.toString().toUpperCase()
+    setWatchlistBusy(true)
+    const previousState = inWatchlist
+    setInWatchlist(!previousState) // optimistic
+    try {
+      let res
+      if (previousState) {
+        res = await fetch(`/api/watchlist/${upperTicker}`, { method: 'DELETE' })
+      } else {
+        res = await fetch('/api/watchlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticker: upperTicker }),
+        })
+      }
+      if (!res.ok) {
+        setInWatchlist(previousState) // revert
+        return
+      }
+      window.dispatchEvent(new Event('watchlist:changed'))
+    } catch {
+      setInWatchlist(previousState)
+    } finally {
+      setWatchlistBusy(false)
+    }
+  }
+
   if (loading) return (
     <div className="max-w-4xl mx-auto animate-pulse">
-      {/* Header skeleton */}
       <div className="mb-8">
         <div className="h-4 w-16 rounded mb-2" style={{ background: 'var(--border)' }} />
         <div className="h-8 w-48 rounded mb-2" style={{ background: 'var(--border)' }} />
         <div className="h-12 w-36 rounded" style={{ background: 'var(--border)' }} />
       </div>
 
-      {/* Two column skeleton */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
         <div className="h-40 rounded-xl" style={{ background: 'var(--border)' }} />
         <div className="h-40 rounded-xl" style={{ background: 'var(--border)' }} />
       </div>
 
-      {/* Chart skeleton */}
       <div className="h-64 rounded-xl mb-6" style={{ background: 'var(--border)' }} />
 
-      {/* Stats skeleton */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
         {[...Array(4)].map((_, i) => (
           <div key={i} className="h-20 rounded-xl" style={{ background: 'var(--border)' }} />
@@ -139,7 +201,25 @@ export default function StockPage() {
       {/* Header */}
       <div className="mb-8">
         <p className="text-sm font-mono mb-1" style={{ color: 'var(--text-muted)' }}>{quote.ticker}</p>
-        <h1 className="text-3xl font-bold mb-2">{quote.company}</h1>
+        <div className="flex items-center gap-3 mb-2">
+          <h1 className="text-3xl font-bold">{quote.company}</h1>
+          {userId && (
+            <button
+              onClick={toggleWatchlist}
+              disabled={watchlistBusy}
+              title={inWatchlist ? 'Remove from watchlist' : 'Add to watchlist'}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-base font-semibold transition-opacity hover:opacity-80"
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                color: inWatchlist ? 'var(--loss)' : 'var(--accent)',
+                opacity: watchlistBusy ? 0.5 : 1,
+                cursor: watchlistBusy ? 'wait' : 'pointer',
+              }}>
+              {inWatchlist ? '×' : '+'}
+            </button>
+          )}
+        </div>
         <p className="text-5xl font-mono font-bold" style={{ color: 'var(--accent)' }}>
           {quote.price != null ? `$${quote.price.toFixed(2)}` : 'N/A'}
         </p>
@@ -148,16 +228,13 @@ export default function StockPage() {
         </p>
       </div>
 
-      {/* Two column — stats left, AI briefing right */}
       <div className={`grid grid-cols-1 gap-4 mb-6 ${capabilities.briefing ? 'sm:grid-cols-2' : ''}`}>
         <CompanyStats stats={stats} />
         <BriefingCard ticker={ticker} quote={quote} stats={stats} />
       </div>
 
-      {/* Chart */}
       <PriceChart ticker={quote.ticker} candles={candles} />
 
-      {/* Basic OHLCV stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
         {[
           { label: 'Open', value: quote.open != null ? `$${quote.open.toFixed(2)}` : 'N/A' },
@@ -173,7 +250,6 @@ export default function StockPage() {
         ))}
       </div>
 
-      {/* Indicator Panels */}
       <div className="mb-6">
         <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
           Indicators
@@ -182,10 +258,8 @@ export default function StockPage() {
         <IndicatorPanel name="MACD" candles={candles} ticker={ticker} company={quote.company} />
       </div>
 
-      {/* News */}
       <NewsBar news={news} />
 
-      {/* Chat Tutor */}
       <ChatTutor ticker={ticker} quote={quote} stats={stats} news={news} rsi={latestRSI} macd={latestMACD} />
     </div>
   )
