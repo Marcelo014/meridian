@@ -51,6 +51,12 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
         })
       })
 
+      if (res.status === 401) {
+        setMessages(prev => [...prev, { role: 'assistant', text: 'Please sign in to use the chat tutor.' }])
+        return
+      }
+      if (!res.ok) throw new Error(`Chat fetch failed: ${res.status}`)
+
       const data = await res.json()
       if (data.error) throw new Error(data.error)
       setMessages(prev => [...prev, { role: 'assistant', text: data.reply }])

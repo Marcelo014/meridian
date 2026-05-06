@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useState, useEffect } from 'react'
+import { useAuth } from '@clerk/nextjs'
 
 const AIContext = createContext(null)
 
@@ -15,10 +16,15 @@ const DEFAULT_CAPABILITIES = {
   adaptive: false,
 }
 
+const ALL_OFF = Object.fromEntries(Object.keys(DEFAULT_CAPABILITIES).map(k => [k, false]))
+
 export function AIProvider({ children }) {
+  const { isLoaded, userId } = useAuth()
   const [masterOn, setMasterOn] = useState(false)
   const [capabilities, setCapabilities] = useState(DEFAULT_CAPABILITIES)
   const [hydrated, setHydrated] = useState(false)
+
+  const isSignedIn = isLoaded && !!userId
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -43,22 +49,36 @@ export function AIProvider({ children }) {
   }, [capabilities, hydrated])
 
   function toggleMaster() {
+    if (!isSignedIn) return
     const next = !masterOn
     setMasterOn(next)
     if (!next) {
-      setCapabilities(Object.fromEntries(Object.keys(capabilities).map(k => [k, false])))
+      setCapabilities(ALL_OFF)
     }
   }
 
   function toggleCapability(id) {
+    if (!isSignedIn) return
     if (!masterOn) return
     setCapabilities(prev => ({ ...prev, [id]: !prev[id] }))
   }
 
   if (!hydrated) return null
 
+  // Effective values exposed to the rest of the app.
+  // Saved preferences in localStorage are preserved, but we mask everything off
+  // when the user is signed out so AI components never render and never fetch.
+  const effectiveMasterOn = isSignedIn ? masterOn : false
+  const effectiveCapabilities = isSignedIn ? capabilities : ALL_OFF
+
   return (
-    <AIContext.Provider value={{ masterOn, capabilities, toggleMaster, toggleCapability }}>
+    <AIContext.Provider value={{
+      masterOn: effectiveMasterOn,
+      capabilities: effectiveCapabilities,
+      toggleMaster,
+      toggleCapability,
+      isSignedIn,
+    }}>
       {children}
     </AIContext.Provider>
   )

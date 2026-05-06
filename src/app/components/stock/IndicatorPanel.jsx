@@ -43,6 +43,8 @@ export default function IndicatorPanel({ name, candles, ticker, company }) {
             value: latestValue,
           })
         })
+        if (cancelled) return
+        if (!res.ok) return
         const data = await res.json()
         if (cancelled) return
         if (data.explanation) setExplanation(data.explanation)

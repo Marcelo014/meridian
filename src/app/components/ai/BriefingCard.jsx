@@ -31,6 +31,11 @@ export default function BriefingCard({ ticker, quote, stats }) {
           market_cap: stats?.market_cap,
         })
       })
+      if (res.status === 401) {
+        setError('Sign in to use AI features.')
+        return
+      }
+      if (!res.ok) throw new Error(`Briefing fetch failed: ${res.status}`)
       const data = await res.json()
       if (data.error) throw new Error(data.error)
       setBriefing(data.briefing)

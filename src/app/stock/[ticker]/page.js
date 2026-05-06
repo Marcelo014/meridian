@@ -37,6 +37,12 @@ export default function StockPage() {
           fetch(`/api/stock/history?ticker=${ticker}&range=3M`),
           fetch(`/api/stock/news?ticker=${ticker}`),
         ])
+
+        if (!quoteRes.ok) throw new Error(`Quote fetch failed: ${quoteRes.status}`)
+        if (!statsRes.ok) throw new Error(`Stats fetch failed: ${statsRes.status}`)
+        if (!historyRes.ok) throw new Error(`History fetch failed: ${historyRes.status}`)
+        if (!newsRes.ok) throw new Error(`News fetch failed: ${newsRes.status}`)
+
         const quoteData = await quoteRes.json()
         const statsData = await statsRes.json()
         const historyData = await historyRes.json()
@@ -74,6 +80,7 @@ export default function StockPage() {
     const interval = setInterval(async () => {
       try {
         const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
+        if (!res.ok) return
         const data = await res.json()
         if (data.error) return
         setQuote(data)

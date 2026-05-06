@@ -12,6 +12,10 @@ export default function Sidebar() {
   async function fetchWatchlist() {
     try {
       const res = await fetch('/api/stock/watchlist')
+      if (!res.ok) {
+        setLoading(false)
+        return
+      }
       const data = await res.json()
       setWatchlist(data.watchlist || [])
     } catch (err) {
