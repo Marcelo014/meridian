@@ -1,4 +1,12 @@
+import { auth } from '@clerk/nextjs/server'
+import { getEffectiveLevel, getLevelInstruction } from '@/lib/aiLevel'
+
 export async function POST(request) {
+  const { userId } = await auth()
+  if (!userId) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const { ticker, company, indicator, value, candles } = await request.json()
 
   if (!ticker || !indicator) {
@@ -22,6 +30,9 @@ Current status: ${value > 70 ? 'overbought' : value < 30 ? 'oversold' : 'neutral
   }
 
   try {
+    const level = await getEffectiveLevel(userId, 0)
+    const levelInstruction = getLevelInstruction(level)
+
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -35,10 +46,13 @@ Current status: ${value > 70 ? 'overbought' : value < 30 ? 'oversold' : 'neutral
         messages: [
           {
             role: 'user',
-            content: `You are Meridian, a calm educational stock tutor for beginners.
+            content: `You are Meridian, a calm educational stock tutor.
+
+TONE GUIDANCE: ${levelInstruction}
+
 ${getContext()}
 
-Explain in 2-3 sentences what this ${indicator} reading means for this stock right now in plain English. No financial advice. No buy/sell recommendations. Just explain what the indicator is telling us.`
+Explain in 2-3 sentences what this ${indicator} reading means for this stock right now according to the tone guidance above. No financial advice. No buy/sell recommendations. Just explain what the indicator is telling us.`
           }
         ]
       })
@@ -49,6 +63,7 @@ Explain in 2-3 sentences what this ${indicator} reading means for this stock rig
     if (!explanation) throw new Error('No response')
     return Response.json({ explanation })
   } catch (error) {
+    console.error('Indicator error:', error)
     return Response.json({ error: 'Failed to generate explanation' }, { status: 500 })
   }
 }

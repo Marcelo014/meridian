@@ -1,4 +1,12 @@
+import { auth } from '@clerk/nextjs/server'
+import { getEffectiveLevel, getLevelInstruction } from '@/lib/aiLevel'
+
 export async function POST(request) {
+  const { userId } = await auth()
+  if (!userId) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const { ticker, company, price, open, high, low, volume, week_52_high, week_52_low, market_cap } = await request.json()
 
   if (!ticker) {
@@ -6,6 +14,9 @@ export async function POST(request) {
   }
 
   try {
+    const level = await getEffectiveLevel(userId, 0)
+    const levelInstruction = getLevelInstruction(level)
+
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -19,7 +30,10 @@ export async function POST(request) {
         messages: [
           {
             role: 'user',
-            content: `You are Meridian, a calm and educational stock assistant for beginner investors. 
+            content: `You are Meridian, a calm and educational stock assistant.
+
+TONE GUIDANCE: ${levelInstruction}
+
 Give a brief 2-3 sentence plain English briefing on ${company} (${ticker}) based on this data:
 - Current price: $${price}
 - Today: Open $${open}, High $${high}, Low $${low}
@@ -27,7 +41,7 @@ Give a brief 2-3 sentence plain English briefing on ${company} (${ticker}) based
 - 52-week range: $${week_52_low} - $${week_52_high}
 - Market cap: $${market_cap}
 
-Be calm, clear, and educational. No hype. No financial advice. Just explain what the numbers mean in plain English.`
+Be calm and clear. No hype. No financial advice. No "buy" or "sell" recommendations. Just explain what the numbers mean according to the tone guidance above.`
           }
         ]
       })
@@ -40,6 +54,7 @@ Be calm, clear, and educational. No hype. No financial advice. Just explain what
 
     return Response.json({ briefing: text })
   } catch (error) {
+    console.error('Briefing error:', error)
     return Response.json({ error: 'Failed to generate briefing' }, { status: 500 })
   }
 }

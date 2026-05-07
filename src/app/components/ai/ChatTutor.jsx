@@ -1,7 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAI } from '@/lib/aiContext'
+
+const OFFSET_KEY = 'ai_level_offset'
 
 export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
   const { capabilities } = useAI()
@@ -14,8 +16,30 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
     }
   ])
   const [loading, setLoading] = useState(false)
+  const [levelOffset, setLevelOffset] = useState(0)
+  const [toast, setToast] = useState(null)
+
+  // Load offset from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(OFFSET_KEY)
+      if (saved !== null) setLevelOffset(parseInt(saved, 10) || 0)
+    } catch {}
+  }, [])
+
+  // Persist offset to localStorage on change
+  useEffect(() => {
+    try {
+      localStorage.setItem(OFFSET_KEY, String(levelOffset))
+    } catch {}
+  }, [levelOffset])
 
   if (!capabilities.chat) return null
+
+  function showToast(message) {
+    setToast(message)
+    setTimeout(() => setToast(null), 3000)
+  }
 
   async function handleSend(e) {
     e.preventDefault()
@@ -35,6 +59,7 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
             role: m.role === 'assistant' ? 'assistant' : 'user',
             content: m.text,
           })),
+          level_offset: levelOffset,
           ticker,
           company: quote?.company,
           price: quote?.price,
@@ -59,7 +84,21 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
 
       const data = await res.json()
       if (data.error) throw new Error(data.error)
+
       setMessages(prev => [...prev, { role: 'assistant', text: data.reply }])
+
+      // Apply level adjustment if AI signaled one
+      if (data.adjust_level === -1 || data.adjust_level === 1) {
+        // Only update if the change would have an effect (not already at clamp boundary)
+        const baseLevel = (data.effective_level ?? 5) - levelOffset
+        const candidate = levelOffset + data.adjust_level
+        const wouldBeEffective = Math.max(1, Math.min(10, baseLevel + candidate))
+        const currentEffective = Math.max(1, Math.min(10, baseLevel + levelOffset))
+        if (wouldBeEffective !== currentEffective) {
+          setLevelOffset(candidate)
+          showToast(data.adjust_level === -1 ? 'Slowing down' : 'Picking up pace')
+        }
+      }
     } catch (err) {
       setMessages(prev => [...prev, { role: 'assistant', text: 'Sorry, something went wrong. Try again.' }])
     } finally {
@@ -71,7 +110,6 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
     <div className="fixed right-0 top-14 bottom-0 z-40 flex"
       style={{ pointerEvents: 'none' }}>
 
-      {/* Panel */}
       <div
         className="flex flex-col h-full transition-all duration-300"
         style={{
@@ -82,7 +120,6 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
           pointerEvents: 'all',
         }}>
 
-        {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 flex-shrink-0"
           style={{ borderBottom: '1px solid var(--border)' }}>
           <p className="text-sm font-semibold">Chat Tutor</p>
@@ -92,8 +129,7 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
           </span>
         </div>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 relative">
           {messages.map((msg, i) => (
             <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className="rounded-xl px-3 py-2 text-sm max-w-xs"
@@ -113,9 +149,20 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
               </div>
             </div>
           )}
+
+          {toast && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-semibold transition-opacity"
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--accent)',
+                color: 'var(--accent)',
+                boxShadow: '0 2px 12px rgba(0,0,0,0.3)',
+              }}>
+              {toast}
+            </div>
+          )}
         </div>
 
-        {/* Input */}
         <form onSubmit={handleSend} className="p-3 flex gap-2 flex-shrink-0"
           style={{ borderTop: '1px solid var(--border)' }}>
           <input
@@ -139,7 +186,6 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
         </form>
       </div>
 
-      {/* Toggle tab */}
       <button
         onClick={() => setOpen(!open)}
         className="self-center flex-shrink-0 px-1 py-4 text-xs font-semibold rounded-l-lg"
