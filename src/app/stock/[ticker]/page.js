@@ -11,6 +11,9 @@ import ChatTutor from '@/app/components/ai/ChatTutor'
 import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
 import { calculateRSI, calculateMACD } from '@/lib/indicators'
 import { useAI } from '@/lib/aiContext'
+import { useValueFlash } from '@/lib/useValueFlash'
+
+const POLL_INTERVAL_MS = 1500
 
 export default function StockPage() {
   const { ticker } = useParams()
@@ -26,6 +29,8 @@ export default function StockPage() {
   const [inWatchlist, setInWatchlist] = useState(false)
   const [watchlistBusy, setWatchlistBusy] = useState(false)
   const { capabilities } = useAI()
+
+  const priceFlash = useValueFlash(quote?.price)
 
   // Initial data fetch
   useEffect(() => {
@@ -77,11 +82,13 @@ export default function StockPage() {
     return () => { cancelled = true }
   }, [ticker])
 
-  // Poll for fresh quote every 10 seconds
+  // Poll for fresh quote (paused when tab is hidden)
   useEffect(() => {
     if (!quote) return
 
-    const interval = setInterval(async () => {
+    let intervalId = null
+
+    async function pollOnce() {
       try {
         const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
         if (!res.ok) return
@@ -89,11 +96,41 @@ export default function StockPage() {
         if (data.error) return
         setQuote(data)
       } catch (err) {
-        console.error('Poll error:', err)
+        // Silent fail — next poll will retry
       }
-    }, 10000)
+    }
 
-    return () => clearInterval(interval)
+    function startPolling() {
+      if (intervalId) return
+      intervalId = setInterval(pollOnce, POLL_INTERVAL_MS)
+    }
+
+    function stopPolling() {
+      if (intervalId) {
+        clearInterval(intervalId)
+        intervalId = null
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        stopPolling()
+      } else {
+        // Immediate poll on return so the user sees fresh data right away,
+        // then resume the interval
+        pollOnce()
+        startPolling()
+      }
+    }
+
+    // Start polling immediately if tab is visible
+    if (!document.hidden) startPolling()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [ticker, quote])
 
   // Check whether this ticker is in the user's watchlist
@@ -134,7 +171,7 @@ export default function StockPage() {
     const upperTicker = ticker.toString().toUpperCase()
     setWatchlistBusy(true)
     const previousState = inWatchlist
-    setInWatchlist(!previousState) // optimistic
+    setInWatchlist(!previousState)
     try {
       let res
       if (previousState) {
@@ -147,7 +184,7 @@ export default function StockPage() {
         })
       }
       if (!res.ok) {
-        setInWatchlist(previousState) // revert
+        setInWatchlist(previousState)
         return
       }
       window.dispatchEvent(new Event('watchlist:changed'))
@@ -220,12 +257,16 @@ export default function StockPage() {
             </button>
           )}
         </div>
-        <p className="text-5xl font-mono font-bold" style={{ color: 'var(--accent)' }}>
+        <p className="text-5xl font-mono font-bold"
+          style={{
+            color: priceFlash || 'var(--accent)',
+            transition: 'color 200ms ease-out',
+          }}>
           {quote.price != null ? `$${quote.price.toFixed(2)}` : 'N/A'}
         </p>
         <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-          Previous close · 15-min delayed data
-        </p>
+  Real-time IEX exchange data · Updates may be sparse for less active tickers
+</p>
       </div>
 
       <div className={`grid grid-cols-1 gap-4 mb-6 ${capabilities.briefing ? 'sm:grid-cols-2' : ''}`}>

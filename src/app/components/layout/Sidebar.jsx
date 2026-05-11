@@ -3,8 +3,11 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
+import { useValueFlash } from '@/lib/useValueFlash'
 
 const RECOMMENDED_TICKERS = ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'META', 'AMD']
+const WATCHLIST_POLL_MS = 10000
+const RECOMMENDED_POLL_MS = 10000
 
 export default function Sidebar() {
   const router = useRouter()
@@ -58,18 +61,78 @@ export default function Sidebar() {
     }
   }, [])
 
+  // Watchlist polling with tab visibility
   useEffect(() => {
     if (!isLoaded) return
     fetchWatchlist()
     if (!userId) return
-    const interval = setInterval(fetchWatchlist, 30000)
-    return () => clearInterval(interval)
+
+    let intervalId = null
+
+    function startPolling() {
+      if (intervalId) return
+      intervalId = setInterval(fetchWatchlist, WATCHLIST_POLL_MS)
+    }
+
+    function stopPolling() {
+      if (intervalId) {
+        clearInterval(intervalId)
+        intervalId = null
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        stopPolling()
+      } else {
+        fetchWatchlist()
+        startPolling()
+      }
+    }
+
+    if (!document.hidden) startPolling()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [isLoaded, userId, fetchWatchlist])
 
+  // Recommended polling with tab visibility
   useEffect(() => {
     fetchRecommendedPrices()
-    const interval = setInterval(fetchRecommendedPrices, 30000)
-    return () => clearInterval(interval)
+
+    let intervalId = null
+
+    function startPolling() {
+      if (intervalId) return
+      intervalId = setInterval(fetchRecommendedPrices, RECOMMENDED_POLL_MS)
+    }
+
+    function stopPolling() {
+      if (intervalId) {
+        clearInterval(intervalId)
+        intervalId = null
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        stopPolling()
+      } else {
+        fetchRecommendedPrices()
+        startPolling()
+      }
+    }
+
+    if (!document.hidden) startPolling()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [fetchRecommendedPrices])
 
   useEffect(() => {
@@ -123,6 +186,7 @@ export default function Sidebar() {
   function StockRow({ stock, action }) {
     const isActive = pathname === `/stock/${stock.ticker}`
     const isAdd = action === 'add'
+    const flash = useValueFlash(stock.price)
 
     return (
       <div
@@ -150,7 +214,11 @@ export default function Sidebar() {
         )}
 
         <div className="text-right ml-auto">
-          <p className="font-mono text-xs">
+          <p className="font-mono text-xs"
+            style={{
+              color: flash || 'var(--text-primary)',
+              transition: 'color 200ms ease-out',
+            }}>
             {stock.price != null ? `$${stock.price.toFixed(2)}` : 'N/A'}
           </p>
           <p className="text-xs" style={{

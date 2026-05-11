@@ -1,3 +1,7 @@
+import { alpacaDataFetch } from '@/lib/alpaca'
+
+export const dynamic = 'force-dynamic'
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url)
   const ticker = searchParams.get('ticker')
@@ -15,17 +19,27 @@ export async function GET(request) {
   else if (range === '3M') from.setMonth(today.getMonth() - 3)
   else if (range === '1Y') from.setFullYear(today.getFullYear() - 1)
 
-  const fromStr = from.toISOString().split('T')[0]
-  const toStr = today.toISOString().split('T')[0]
+  // Alpaca free tier won't return bars within the last 15 minutes on SIP feed,
+  // but we use IEX which is fine. Still, give a small buffer just in case.
+  const endTime = new Date(today.getTime() - 60 * 1000)
+
+  const startISO = from.toISOString()
+  const endISO = endTime.toISOString()
 
   try {
-    const res = await fetch(
-      `https://api.polygon.io/v2/aggs/ticker/${ticker.toUpperCase()}/range/1/day/${fromStr}/${toStr}?adjusted=true&sort=asc&apiKey=${process.env.POLYGON_API_KEY}`
+    const res = await alpacaDataFetch(
+      `/v2/stocks/${ticker.toUpperCase()}/bars?timeframe=1Day&start=${encodeURIComponent(startISO)}&end=${encodeURIComponent(endISO)}&feed=iex&limit=1000&adjustment=split`
     )
-    const data = await res.json()
 
-    const candles = (data.results || []).map(bar => ({
-      time: new Date(bar.t).toISOString().split('T')[0],
+    if (!res.ok) {
+      return Response.json({ error: 'Ticker not found or unavailable' }, { status: 404 })
+    }
+
+    const data = await res.json()
+    const bars = data.bars || []
+
+    const candles = bars.map(bar => ({
+      time: bar.t.split('T')[0], // already ISO, take just the date
       open: bar.o,
       high: bar.h,
       low: bar.l,
@@ -34,6 +48,7 @@ export async function GET(request) {
 
     return Response.json({ ticker: ticker.toUpperCase(), candles })
   } catch (error) {
+    console.error('History fetch error:', error)
     return Response.json({ error: 'Failed to fetch history' }, { status: 500 })
   }
 }

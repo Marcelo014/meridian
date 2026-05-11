@@ -1,3 +1,7 @@
+import { alpacaDataFetch, alpacaTradingFetch } from '@/lib/alpaca'
+
+export const dynamic = 'force-dynamic'
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url)
   const ticker = searchParams.get('ticker')
@@ -6,41 +10,46 @@ export async function GET(request) {
     return Response.json({ error: 'Ticker is required' }, { status: 400 })
   }
 
+  const upper = ticker.toUpperCase()
+
+  // Compute 52-week range from daily bars
+  const today = new Date()
+  const oneYearAgo = new Date()
+  oneYearAgo.setFullYear(today.getFullYear() - 1)
+  const endTime = new Date(today.getTime() - 60 * 1000)
+
   try {
-    const [detailsRes, financialsRes] = await Promise.all([
-      fetch(`https://api.polygon.io/v3/reference/tickers/${ticker.toUpperCase()}?apiKey=${process.env.POLYGON_API_KEY}`),
-      fetch(`https://api.polygon.io/v2/aggs/ticker/${ticker.toUpperCase()}/range/1/day/${getOneYearAgo()}/${getToday()}?adjusted=true&sort=asc&apiKey=${process.env.POLYGON_API_KEY}`)
+    const [assetRes, barsRes] = await Promise.all([
+      alpacaTradingFetch(`/v2/assets/${upper}`),
+      alpacaDataFetch(
+        `/v2/stocks/${upper}/bars?timeframe=1Day&start=${encodeURIComponent(oneYearAgo.toISOString())}&end=${encodeURIComponent(endTime.toISOString())}&feed=iex&limit=400&adjustment=split`
+      ),
     ])
 
-    const detailsData = await detailsRes.json()
-    const financialsData = await financialsRes.json()
+    const asset = assetRes.ok ? await assetRes.json() : {}
+    const barsData = barsRes.ok ? await barsRes.json() : { bars: [] }
+    const bars = barsData.bars || []
 
-    const details = detailsData.results
-    const bars = financialsData.results || []
-    const prices = bars.map(b => b.c)
-    const week52High = prices.length ? Math.max(...prices) : null
-    const week52Low = prices.length ? Math.min(...prices) : null
+    // 52-week high/low from daily bar highs/lows (more accurate than close-only)
+    const highs = bars.map(b => b.h).filter(v => typeof v === 'number')
+    const lows = bars.map(b => b.l).filter(v => typeof v === 'number')
+    const week52High = highs.length ? Math.max(...highs) : null
+    const week52Low = lows.length ? Math.min(...lows) : null
 
+    // Alpaca doesn't provide fundamentals on free tier. These stay null and
+    // the UI shows "—" for them. Honest about our data limits.
     return Response.json({
-      market_cap: details?.market_cap ?? null,
-      pe_ratio: details?.weighted_shares_outstanding ?? null,
+      name: asset?.name ?? null,
+      exchange: asset?.exchange ?? null,
+      market_cap: null,
+      pe_ratio: null,
       week_52_high: week52High,
       week_52_low: week52Low,
-      dividend_yield: details?.dividend_yield ?? null,
-      beta: details?.beta ?? null,
+      dividend_yield: null,
+      beta: null,
     })
-
   } catch (error) {
+    console.error('Details fetch error:', error)
     return Response.json({ error: 'Failed to fetch details' }, { status: 500 })
   }
-}
-
-function getToday() {
-  return new Date().toISOString().split('T')[0]
-}
-
-function getOneYearAgo() {
-  const d = new Date()
-  d.setFullYear(d.getFullYear() - 1)
-  return d.toISOString().split('T')[0]
 }

@@ -1,6 +1,41 @@
 import { auth } from '@clerk/nextjs/server'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { ensureProfile } from '@/lib/profile'
+import { alpacaDataFetch } from '@/lib/alpaca'
+
+export const dynamic = 'force-dynamic'
+
+async function fetchAlpacaQuote(ticker) {
+  try {
+    const res = await alpacaDataFetch(`/v2/stocks/${ticker}/snapshot?feed=iex`)
+    if (!res.ok) return { ticker, price: null, change: null }
+
+    const snapshot = await res.json()
+    const t = snapshot
+    const latestTrade = t.latestTrade
+    const dailyBar = t.dailyBar
+    const minuteBar = t.minuteBar
+    const prevDailyBar = t.prevDailyBar
+
+    const price =
+      latestTrade?.p ??
+      dailyBar?.c ??
+      minuteBar?.c ??
+      prevDailyBar?.c ??
+      null
+
+    // Daily change % based on today's open vs current price
+    const dayHasStarted = dailyBar && (dailyBar.o > 0 || dailyBar.v > 0)
+    const openPrice = dayHasStarted ? dailyBar?.o : prevDailyBar?.c
+    const change = price != null && openPrice
+      ? parseFloat((((price - openPrice) / openPrice) * 100).toFixed(2))
+      : null
+
+    return { ticker, price, change }
+  } catch {
+    return { ticker, price: null, change: null }
+  }
+}
 
 export async function GET() {
   const { userId } = await auth()
@@ -12,7 +47,6 @@ export async function GET() {
     await ensureProfile(userId)
     const supabase = getSupabaseAdmin()
 
-    // Get user's watchlist tickers from Supabase
     const { data: items, error } = await supabase
       .from('watchlist_items')
       .select('ticker')
@@ -27,32 +61,8 @@ export async function GET() {
       return Response.json({ watchlist: [] })
     }
 
-    // Fetch live prices for each ticker from Polygon
     const tickers = items.map(item => item.ticker)
-    const results = await Promise.all(
-      tickers.map(async (ticker) => {
-        try {
-          const res = await fetch(
-            `https://api.polygon.io/v2/aggs/ticker/${ticker}/prev?apiKey=${process.env.POLYGON_API_KEY}`
-          )
-          if (!res.ok) {
-            return { ticker, price: null, change: null }
-          }
-          const data = await res.json()
-          const result = data.results?.[0]
-          return {
-            ticker,
-            price: result?.c ?? null,
-            change: result?.c && result?.o
-              ? parseFloat((((result.c - result.o) / result.o) * 100).toFixed(2))
-              : null,
-          }
-        } catch {
-          return { ticker, price: null, change: null }
-        }
-      })
-    )
-
+    const results = await Promise.all(tickers.map(fetchAlpacaQuote))
     return Response.json({ watchlist: results })
   } catch (error) {
     console.error('Watchlist GET error:', error)
@@ -81,7 +91,6 @@ export async function POST(request) {
       .from('watchlist_items')
       .insert({ clerk_user_id: userId, ticker })
 
-    // Postgres unique violation (already in watchlist) → treat as success
     if (error && error.code !== '23505') {
       return Response.json({ error: 'Failed to add ticker' }, { status: 500 })
     }

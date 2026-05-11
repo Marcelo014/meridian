@@ -1,3 +1,7 @@
+import { alpacaDataFetch } from '@/lib/alpaca'
+
+export const dynamic = 'force-dynamic'
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url)
   const ticker = searchParams.get('ticker')
@@ -7,21 +11,28 @@ export async function GET(request) {
   }
 
   try {
-    const res = await fetch(
-      `https://api.polygon.io/v2/reference/news?ticker=${ticker.toUpperCase()}&limit=6&order=desc&apiKey=${process.env.POLYGON_API_KEY}`
+    const res = await alpacaDataFetch(
+      `/v1beta1/news?symbols=${ticker.toUpperCase()}&limit=6&sort=desc`
     )
-    const data = await res.json()
 
-    const articles = (data.results || []).map(article => ({
+    if (!res.ok) {
+      return Response.json({ articles: [] })
+    }
+
+    const data = await res.json()
+    const news = data.news || []
+
+    const articles = news.map(article => ({
       id: article.id,
-      headline: article.title,
-      source: article.publisher?.name ?? 'Unknown',
-      url: article.article_url,
-      time: formatTime(article.published_utc),
+      headline: article.headline,
+      source: article.source ?? article.author ?? 'Unknown',
+      url: article.url,
+      time: formatTime(article.created_at),
     }))
 
     return Response.json({ articles })
   } catch (error) {
+    console.error('News fetch error:', error)
     return Response.json({ error: 'Failed to fetch news' }, { status: 500 })
   }
 }
