@@ -3,11 +3,160 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
+import Link from 'next/link'
 import { useValueFlash } from '@/lib/useValueFlash'
 
 const RECOMMENDED_TICKERS = ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'META', 'AMD']
 const WATCHLIST_POLL_MS = 10000
 const RECOMMENDED_POLL_MS = 10000
+const PORTFOLIO_POLL_MS = 4000
+
+function formatCurrencyShort(n) {
+  if (!Number.isFinite(n)) return '—'
+  return n.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+function PortfolioSummary({ userId, pathname, router }) {
+  const [data, setData] = useState(null) // { cash, invested, total, return, returnPct }
+  const [loading, setLoading] = useState(true)
+
+  const fetchSummary = useCallback(async () => {
+    if (!userId) {
+      setData(null)
+      setLoading(false)
+      return
+    }
+    try {
+      const posRes = await fetch('/api/paper/positions')
+      if (!posRes.ok) return
+      const posData = await posRes.json()
+      const positions = posData.positions || []
+      const cash = posData.cash_balance
+      const startingCash = posData.starting_cash
+
+      let invested = 0
+      if (positions.length > 0) {
+        const tickers = positions.map(p => p.ticker).join(',')
+        const priceRes = await fetch(`/api/stock/quote-batch?symbols=${tickers}`)
+        if (priceRes.ok) {
+          const priceData = await priceRes.json()
+          const quotes = priceData.quotes || {}
+          for (const p of positions) {
+            const cur = quotes[p.ticker]?.price
+            if (Number.isFinite(cur)) {
+              invested += cur * p.shares
+            } else {
+              invested += p.cost_basis
+            }
+          }
+        } else {
+          // Fallback to cost basis if price fetch fails
+          for (const p of positions) invested += p.cost_basis
+        }
+      }
+
+      const total = cash + invested
+      const ret = total - startingCash
+      const retPct = startingCash > 0 ? (ret / startingCash) * 100 : 0
+
+      setData({ cash, invested, total, ret, retPct, hasPositions: positions.length > 0 })
+    } catch {
+      // Silent — next poll will retry
+    } finally {
+      setLoading(false)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) {
+      setLoading(false)
+      return
+    }
+    fetchSummary()
+
+    let intervalId = null
+    function startPolling() {
+      if (intervalId) return
+      intervalId = setInterval(fetchSummary, PORTFOLIO_POLL_MS)
+    }
+    function stopPolling() {
+      if (intervalId) { clearInterval(intervalId); intervalId = null }
+    }
+    function handleVisibility() {
+      if (document.hidden) stopPolling()
+      else { fetchSummary(); startPolling() }
+    }
+
+    if (!document.hidden) startPolling()
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      stopPolling()
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [userId, fetchSummary])
+
+  // Listen for paper:changed
+  useEffect(() => {
+    function onChange() { fetchSummary() }
+    window.addEventListener('paper:changed', onChange)
+    return () => window.removeEventListener('paper:changed', onChange)
+  }, [fetchSummary])
+
+  if (!userId) return null
+  if (loading || !data) {
+    return (
+      <>
+        <p className="text-xs font-semibold uppercase tracking-widest mt-6 mb-3"
+          style={{ color: 'var(--text-muted)' }}>
+          Portfolio
+        </p>
+        <div className="rounded-lg h-20 animate-pulse"
+          style={{ background: 'var(--border)' }} />
+      </>
+    )
+  }
+
+  const isActive = pathname === '/portfolio'
+  const retColor = data.ret >= 0 ? 'var(--gain)' : 'var(--loss)'
+
+  return (
+    <>
+      <p className="text-xs font-semibold uppercase tracking-widest mt-6 mb-3"
+        style={{ color: 'var(--text-muted)' }}>
+        Portfolio
+      </p>
+      <div
+        onClick={() => router.push('/portfolio')}
+        className="hover-lift rounded-lg p-3 cursor-pointer"
+        style={{
+          background: isActive ? 'var(--background)' : 'transparent',
+          border: '1px solid var(--border)',
+          borderLeft: isActive ? '2px solid var(--accent)' : '1px solid var(--border)',
+        }}>
+        <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Total value</p>
+        <p className="text-base font-mono font-bold mb-1">{formatCurrencyShort(data.total)}</p>
+        {data.hasPositions && (
+          <p className="text-xs font-mono" style={{ color: retColor }}>
+            {data.ret >= 0 ? '+' : ''}{formatCurrencyShort(data.ret)} ({data.ret >= 0 ? '+' : ''}{data.retPct.toFixed(2)}%)
+          </p>
+        )}
+        <div className="flex items-center justify-between mt-2 pt-2"
+          style={{ borderTop: '1px solid var(--border)' }}>
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Cash</span>
+          <span className="text-xs font-mono">{formatCurrencyShort(data.cash)}</span>
+        </div>
+        <p className="text-xs mt-2 hover:underline" style={{ color: 'var(--accent)' }}>
+          View portfolio →
+        </p>
+      </div>
+    </>
+  )
+}
 
 export default function Sidebar() {
   const router = useRouter()
@@ -266,6 +415,9 @@ export default function Sidebar() {
           <StockRow key={stock.ticker} stock={stock} action="remove" />
         ))}
       </div>
+
+      {/* PORTFOLIO SUMMARY — only for signed-in users */}
+      <PortfolioSummary userId={userId} pathname={pathname} router={router} />
 
       {visibleRecommended.length > 0 && (
         <>
