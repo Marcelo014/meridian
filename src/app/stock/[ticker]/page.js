@@ -12,6 +12,7 @@ import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
 import { calculateRSI, calculateMACD } from '@/lib/indicators'
 import { useAI } from '@/lib/aiContext'
 import { useValueFlash } from '@/lib/useValueFlash'
+import TradeModal from '@/app/components/stock/TradeModal'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -28,6 +29,7 @@ export default function StockPage() {
   const [error, setError] = useState(null)
   const [inWatchlist, setInWatchlist] = useState(false)
   const [watchlistBusy, setWatchlistBusy] = useState(false)
+  const [tradeOpen, setTradeOpen] = useState(false)
   const { capabilities } = useAI()
 
   const priceFlash = useValueFlash(quote?.price)
@@ -239,24 +241,35 @@ export default function StockPage() {
       <div className="mb-8">
         <p className="text-sm font-mono mb-1" style={{ color: 'var(--text-muted)' }}>{quote.ticker}</p>
         <div className="flex items-center gap-3 mb-2">
-          <h1 className="text-3xl font-bold">{quote.company}</h1>
-          {userId && (
-            <button
-              onClick={toggleWatchlist}
-              disabled={watchlistBusy}
-              title={inWatchlist ? 'Remove from watchlist' : 'Add to watchlist'}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-base font-semibold transition-opacity hover:opacity-80"
-              style={{
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                color: inWatchlist ? 'var(--loss)' : 'var(--accent)',
-                opacity: watchlistBusy ? 0.5 : 1,
-                cursor: watchlistBusy ? 'wait' : 'pointer',
-              }}>
-              {inWatchlist ? '×' : '+'}
-            </button>
-          )}
-        </div>
+  <h1 className="text-3xl font-bold">{quote.company}</h1>
+  {userId && (
+    <>
+      <button
+        onClick={toggleWatchlist}
+        disabled={watchlistBusy}
+        title={inWatchlist ? 'Remove from watchlist' : 'Add to watchlist'}
+        className="w-7 h-7 rounded-full flex items-center justify-center text-base font-semibold transition-opacity hover:opacity-80"
+        style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          color: inWatchlist ? 'var(--loss)' : 'var(--accent)',
+          opacity: watchlistBusy ? 0.5 : 1,
+          cursor: watchlistBusy ? 'wait' : 'pointer',
+        }}>
+        {inWatchlist ? '×' : '+'}
+      </button>
+      <button
+        onClick={() => setTradeOpen(true)}
+        className="ml-auto px-4 py-1.5 rounded-lg text-sm font-semibold transition-opacity hover:opacity-90"
+        style={{
+          background: 'var(--accent)',
+          color: 'white',
+        }}>
+        Buy / Sell
+      </button>
+    </>
+  )}
+</div>
         <p className="text-5xl font-mono font-bold"
           style={{
             color: priceFlash || 'var(--accent)',
@@ -302,6 +315,15 @@ export default function StockPage() {
       <NewsBar news={news} />
 
       <ChatTutor ticker={ticker} quote={quote} stats={stats} news={news} rsi={latestRSI} macd={latestMACD} />
+   <TradeModal
+  open={tradeOpen}
+  onClose={() => setTradeOpen(false)}
+  ticker={ticker}
+  company={quote.company}
+  price={quote.price}
+  rsi={latestRSI}
+  macd={latestMACD}
+/>
     </div>
   )
 }
