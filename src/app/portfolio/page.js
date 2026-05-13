@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
 import Link from 'next/link'
+import DebriefModal from '@/app/components/portfolio/DebriefModal'
 
 const POLL_INTERVAL_MS = 4000
 const TX_PAGE_SIZE = 50
@@ -59,6 +60,7 @@ export default function PortfolioPage() {
   const [txLoadingMore, setTxLoadingMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+const [debriefId, setDebriefId] = useState(null)
 
   // Fetch positions + cash
   const fetchPositions = useCallback(async () => {
@@ -205,9 +207,9 @@ export default function PortfolioPage() {
     setTxLoadingMore(false)
   }
 
-  function handleDebriefClick() {
-    alert('AI debrief coming soon')
-  }
+  function handleDebriefClick(transactionId) {
+  setDebriefId(transactionId)
+}
 
   function handleTradeClick(ticker, e) {
     e.stopPropagation()
@@ -483,15 +485,15 @@ export default function PortfolioPage() {
                         </td>
                         <td className="p-3 text-right">
                           {!isBuy && (
-                            <button onClick={handleDebriefClick}
-                              className="px-3 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-80"
-                              style={{
-                                background: 'transparent',
-                                color: 'var(--accent)',
-                                border: '1px solid var(--accent)',
-                              }}>
-                              Debrief
-                            </button>
+                            <button onClick={() => handleDebriefClick(t.id)}
+  className="px-3 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-80"
+  style={{
+    background: 'transparent',
+    color: 'var(--accent)',
+    border: '1px solid var(--accent)',
+  }}>
+  Debrief
+</button>
                           )}
                         </td>
                       </tr>
@@ -518,6 +520,11 @@ export default function PortfolioPage() {
           </>
         )}
       </div>
+      <DebriefModal
+  open={debriefId !== null}
+  onClose={() => setDebriefId(null)}
+  transactionId={debriefId}
+/>
     </div>
   )
 }
