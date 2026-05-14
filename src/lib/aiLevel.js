@@ -1,6 +1,10 @@
 import { getSupabaseAdmin } from './supabase'
 import { ensureProfile } from './profile'
 
+// Centralized Anthropic model string. Change this in ONE place to upgrade
+// every AI feature (briefing, chat, indicator, debrief) at once.
+export const ANTHROPIC_MODEL = 'claude-opus-4-6'
+
 const LEVEL_INSTRUCTIONS = {
   1: `Talk like a patient teacher to someone with no investing experience. Define every technical term the moment you use it. Use simple analogies (a stock is like a tiny piece of ownership in a business). Use short sentences. Be encouraging. Never assume background knowledge.`,
   2: `Talk to a curious beginner. Explain technical terms briefly the first time you use them. Use everyday analogies. Walk through reasoning step by step. Friendly and patient tone.`,

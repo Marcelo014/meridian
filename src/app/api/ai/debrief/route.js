@@ -1,6 +1,6 @@
 import { auth } from '@clerk/nextjs/server'
 import { getSupabaseAdmin } from '@/lib/supabase'
-import { getEffectiveLevel, getLevelInstruction } from '@/lib/aiLevel'
+import { getEffectiveLevel, getLevelInstruction, ANTHROPIC_MODEL } from '@/lib/aiLevel'
 import { alpacaDataFetch } from '@/lib/alpaca'
 
 export const dynamic = 'force-dynamic'
@@ -163,8 +163,8 @@ No financial advice. No buy/sell recommendations for the future. Focus on what t
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-opus-4-6',
-        max_tokens: 800,
+        model: ANTHROPIC_MODEL,
+        max_tokens: 500,
         messages: [
           { role: 'user', content: prompt },
         ],

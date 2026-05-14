@@ -1,5 +1,5 @@
 import { auth } from '@clerk/nextjs/server'
-import { getEffectiveLevel, getLevelInstruction } from '@/lib/aiLevel'
+import { getEffectiveLevel, getLevelInstruction, ANTHROPIC_MODEL } from '@/lib/aiLevel'
 
 export async function POST(request) {
   const { userId } = await auth()
@@ -25,7 +25,7 @@ export async function POST(request) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-opus-4-6',
+        model: ANTHROPIC_MODEL,
         max_tokens: 300,
         messages: [
           {
