@@ -9,6 +9,7 @@ import NewsBar from '@/app/components/stock/NewsBar'
 import BriefingCard from '@/app/components/ai/BriefingCard'
 import ChatTutor from '@/app/components/ai/ChatTutor'
 import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
+import DataStatus from '@/app/components/DataStatus'
 import { calculateRSI, calculateMACD } from '@/lib/indicators'
 import { useAI } from '@/lib/aiContext'
 import { useValueFlash } from '@/lib/useValueFlash'
@@ -278,8 +279,8 @@ export default function StockPage() {
           {quote.price != null ? `$${quote.price.toFixed(2)}` : 'N/A'}
         </p>
         <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-  Real-time IEX exchange data · Updates may be sparse for less active tickers
-</p>
+          <DataStatus />
+        </p>
       </div>
 
       <div className={`grid grid-cols-1 gap-4 mb-6 ${capabilities.briefing ? 'sm:grid-cols-2' : ''}`}>

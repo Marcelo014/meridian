@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import DataStatus from '@/app/components/DataStatus'
 
 export default function Home() {
   return (
@@ -9,7 +10,7 @@ export default function Home() {
         </h1>
         <p className="text-xl mb-2">A calmer way to understand the market.</p>
         <p className="text-sm max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Real stock data, plain English explanations, and an AI tutor that helps you understand what you're looking at — not just what to do about it.
+          Real stock data, plain English explanations, and an AI tutor that helps you understand what you're looking at, not just what to do about it.
         </p>
       </div>
 
@@ -29,7 +30,7 @@ export default function Home() {
       </div>
 
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-        15-minute delayed data · Powered by Polygon.io · © 2026 Meridian
+        <DataStatus /> · © 2026 Meridian
       </p>
     </div>
   )

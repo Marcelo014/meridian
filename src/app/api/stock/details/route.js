@@ -36,17 +36,11 @@ export async function GET(request) {
     const week52High = highs.length ? Math.max(...highs) : null
     const week52Low = lows.length ? Math.min(...lows) : null
 
-    // Alpaca doesn't provide fundamentals on free tier. These stay null and
-    // the UI shows "—" for them. Honest about our data limits.
     return Response.json({
       name: asset?.name ?? null,
       exchange: asset?.exchange ?? null,
-      market_cap: null,
-      pe_ratio: null,
       week_52_high: week52High,
       week_52_low: week52Low,
-      dividend_yield: null,
-      beta: null,
     })
   } catch (error) {
     console.error('Details fetch error:', error)
