@@ -10,6 +10,7 @@ const PUBLIC_PREFIXES = [
   '/sign-up',
   '/stock/',       // /stock/AAPL, /stock/TSLA, etc.
   '/api/stock/',   // all read-only stock data endpoints
+  '/data/',        // static public data files (e.g. globe-places.json)
 ]
 
 function isPublicRoute(pathname) {
