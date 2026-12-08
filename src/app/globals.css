@@ -1,27 +1,89 @@
 @import "tailwindcss";
 
-:root {
-  --background: #0e0e0e;
-  --surface: #161616;
-  --border: #2a2a2a;
-  --accent: #34d399;
-  --accent-hover: #6ee7b7;
-  --text-primary: #f4f4f5;
-  --text-muted: #71717a;
-  --gain: #4ade80;
-  --loss: #f87171;
+/* Fonts come from next/font (see layout.js), exposed as CSS variables. */
+@theme inline {
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
-:root.light {
-  --background: #f9fafb;
-  --surface: #ffffff;
-  --border: #e5e7eb;
-  --accent: #059669;
-  --accent-hover: #34d399;
-  --text-primary: #111827;
-  --text-muted: #6b7280;
-  --gain: #16a34a;
-  --loss: #dc2626;
+/* ─── Design tokens ──────────────────────────────────────────────
+   Dark is the default. Light ("paper") is applied by
+   <html data-theme="light">, set before first paint by the inline
+   script in layout.js. Every text token passes WCAG AA (4.5:1) on
+   --bg, --surface and --surface-2. See CLAUDE.md. */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #121314;           /* neutral graphite */
+  --surface: #191B1D;
+  --surface-2: #212427;
+  --border: #2C3033;
+  --text: #E8ECE9;
+  --muted: #9AA19D;
+  --emerald: #34D399;      /* fills, lines, icons */
+  --emerald-text: #34D399; /* emerald used as text / focus ring */
+  --on-emerald: #121314;   /* text on emerald fills */
+  --up: #34D399;
+  --down: #F87171;
+  --dawn: #F2B880;
+  --dusk: #E3866A;
+  --certificate-border: #3E7A63;
+  --globe-sphere: #17191B;  /* a touch lighter than --bg */
+  --globe-line: #7FBFA5;    /* engraving: graticule, coasts */
+  --globe-land: #2B302E;    /* graphite with a faint green hint */
+  --globe-night: rgba(0, 0, 0, 0.34);
+  --globe-dot: #4ADEA8;     /* city lights: crisp dots */
+  --globe-marker: #34D399;  /* exchange markers and pulses */
+  --bottom-chart-line: rgba(52, 211, 153, 0.38);
+  --bottom-chart-fill: rgba(52, 211, 153, 0.14);
+  --chart-1: #34D399;
+  --chart-2: #7DD3C0;
+  --chart-3: #E3B26B;
+  --chart-4: #A7B4F0;
+  --chart-5: #E59AB8;
+  --overlay: rgba(6, 7, 8, 0.66);
+  --shadow: rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #F3EDE2;
+  --surface: #FBF8F2;
+  --surface-2: #EFE7D9;
+  --border: #DDD3C2;
+  --text: #1F2B3D;
+  --muted: #566373;
+  --emerald: #14A06F;
+  --emerald-text: #0B7049; /* #14A06F is only ~2.9:1 on paper */
+  --on-emerald: #0E1311;
+  --up: #17714A;
+  --down: #AE4036;         /* nudged from #B4443A to pass on --surface-2 */
+  --dawn: #D9893A;
+  --dusk: #C0623F;
+  --certificate-border: #8FB8A2;
+  --globe-sphere: #F8F4EC;
+  --globe-line: #5F6B4E;    /* sepia-green engraving */
+  --globe-land: #D9D0B6;
+  --globe-night: rgba(70, 58, 36, 0.11);
+  --globe-dot: #0B6B47;     /* city "ink" dots */
+  --globe-marker: #0B7049;
+  --bottom-chart-line: rgba(11, 112, 73, 0.45);
+  --bottom-chart-fill: rgba(20, 160, 111, 0.10);
+  --chart-1: #14A06F;
+  --chart-2: #3C8D9C;
+  --chart-3: #C9923A;
+  --chart-4: #6E7FC4;
+  --chart-5: #B9627F;
+  --overlay: rgba(31, 43, 61, 0.38);
+  --shadow: rgba(31, 43, 61, 0.14);
+}
+
+/* Fixed chrome heights (top bar + ticker tape). */
+:root {
+  --header-h: 56px;
+  --tape-h: 30px;
+  --chrome-h: calc(var(--header-h) + var(--tape-h));
 }
 
 * {
@@ -29,45 +91,335 @@
 }
 
 body {
-  background-color: var(--background);
-  color: var(--text-primary);
-  font-family: 'Inter', sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
 }
 
-/* Global hover lift on all buttons and links */
-button, a {
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+/* Every number is mono with tabular digits. */
+.font-mono,
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+a {
   cursor: pointer;
-}
-
-button:hover, a:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-button:active, a:active {
-  transform: translateY(0px);
-  box-shadow: none;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 button:disabled {
-  transform: none;
-  box-shadow: none;
   cursor: not-allowed;
 }
 
-/* Hover lift utility class for cards */
+/* Visible emerald focus ring on every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--emerald-text);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-offset: 0;
+  border-color: var(--emerald-text) !important;
+}
+
+/* Lift only on cards. */
 .hover-lift {
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .hover-lift:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 16px var(--shadow);
 }
 
-/* Search input focus */
-input:focus {
-  outline: none;
-  border-color: var(--accent) !important;
+/* ─── Newspaper details ─────────────────────────────────────── */
+.label-caps {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.09em;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.rule {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.btn-emerald {
+  background: var(--emerald);
+  color: var(--on-emerald);
+  font-weight: 600;
+}
+
+.btn-emerald:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+/* AI explanations read as margin notes. */
+.tutor-note {
+  border-left: 2px solid var(--emerald);
+  padding: 0.15rem 0 0.15rem 0.9rem;
+}
+
+.tutor-note-body {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* ─── Home: globe stage and certificate ─────────────────────── */
+.home-stage {
+  container-type: inline-size;
+  width: 100%;
+}
+
+/* HomeGlobe draws into this square (see components/globe/HomeGlobe.jsx). */
+.home-globe-slot {
+  width: min(100cqi, 720px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+/* Overlap the lower half of the globe, like a planet rising behind it. */
+.home-certificate {
+  position: relative;
+  max-width: 46rem;
+  margin: calc(min(100cqi, 720px) * -0.47) auto 0;
+}
+
+.certificate {
+  position: relative;
+  padding: 6px;
+}
+
+/* 75% surface so the globe shows faintly through; the blur averages out
+   bright city glows so text keeps its contrast. */
+.certificate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.certificate-trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.certificate-trace rect {
+  fill: none;
+  stroke: var(--certificate-border);
+  stroke-width: 1;
+}
+
+.certificate-hairline {
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+
+.certificate-inner {
+  position: relative;
+  container-type: inline-size;
+  padding: 1.1rem 1.25rem 0.9rem;
+}
+
+.certificate-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.certificate-title {
+  font-family: var(--font-serif);
+  text-transform: uppercase;
+  font-size: 12.5cqi;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  margin: 0.12em -0.14em 0.08em 0; /* cancel trailing letter-spacing */
+  color: var(--text);
+}
+
+.certificate-rule {
+  margin: 0.6rem 0 0.55rem;
+}
+
+.certificate-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1.25rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .certificate-strip {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+/* Intro: hidden until we know whether to play it. */
+.certificate.is-pending {
+  visibility: hidden;
+}
+
+@keyframes cert-trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes cert-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cert-rise {
+  from { opacity: 0; transform: translateY(0.35rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.certificate.is-intro::before {
+  animation: cert-fade 500ms ease-out 150ms both;
+}
+
+.certificate.is-intro .certificate-trace rect {
+  stroke-dasharray: 1;
+  animation: cert-trace 750ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.certificate.is-intro .certificate-hairline {
+  animation: cert-fade 400ms ease-out 400ms both;
+}
+
+.certificate.is-intro .certificate-title {
+  animation: cert-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both;
+}
+
+.certificate.is-intro .certificate-kicker,
+.certificate.is-intro .certificate-rule,
+.certificate.is-intro .certificate-strip {
+  animation: cert-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) 820ms both;
+}
+
+/* ─── Ticker tape ───────────────────────────────────────────── */
+@keyframes tape-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.tape-track {
+  display: flex;
+  width: max-content;
+  animation: tape-scroll 45s linear infinite;
+}
+
+.tape:hover .tape-track,
+.tape:focus-within .tape-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .tape-track {
+    animation: none;
+  }
+
+  .tape-copy {
+    display: none;
+  }
+
+  .certificate.is-intro::before,
+  .certificate.is-intro * {
+    animation: none !important;
+  }
+
+  .hover-lift:hover {
+    transform: none;
+  }
+}
+
+/* ─── Bottom chart (decorative, every page) ─────────────────── */
+.bottom-chart {
+  position: relative;
+  height: 96px;
+  overflow: hidden;
+  pointer-events: none;
+  border-bottom: 1px solid var(--border); /* hairline baseline */
+}
+@media (max-width: 767px) {
+  .bottom-chart { height: 64px; }
+}
+.bottom-chart svg {
+  display: block;
+  overflow: visible;
+}
+.bottom-chart g {
+  will-change: transform;
+}
+.bottom-chart.is-waiting .bottom-chart-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.bottom-chart.is-waiting .bottom-chart-area {
+  opacity: 0;
+}
+.bottom-chart.is-drawing .bottom-chart-line {
+  stroke-dasharray: 1;
+  animation: bottom-chart-draw 1400ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.bottom-chart.is-drawing .bottom-chart-area {
+  animation: cert-fade 900ms ease-out 600ms both;
+}
+@keyframes bottom-chart-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottom-chart .bottom-chart-line,
+  .bottom-chart .bottom-chart-area {
+    animation: none !important;
+    stroke-dasharray: none !important;
+    opacity: 1 !important;
+  }
 }
