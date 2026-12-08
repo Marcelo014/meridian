@@ -1,4 +1,5 @@
 import { alpacaDataFetch, alpacaTradingFetch } from '@/lib/alpaca'
+import { isMockMarket, mockDetails } from '@/lib/mockMarket'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,6 +12,12 @@ export async function GET(request) {
   }
 
   const upper = ticker.toUpperCase()
+
+  if (isMockMarket()) {
+    const details = mockDetails(upper)
+    if (!details) return Response.json({ error: 'Ticker not found or unavailable' }, { status: 404 })
+    return Response.json({ ...details, sample: true })
+  }
 
   // Compute 52-week range from daily bars
   const today = new Date()

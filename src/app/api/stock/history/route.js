@@ -1,4 +1,5 @@
 import { alpacaDataFetch } from '@/lib/alpaca'
+import { isMockMarket, mockCandles } from '@/lib/mockMarket'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,12 @@ export async function GET(request) {
   // Alpaca free tier won't return bars within the last 15 minutes on SIP feed,
   // but we use IEX which is fine. Still, give a small buffer just in case.
   const endTime = new Date(today.getTime() - 60 * 1000)
+
+  if (isMockMarket()) {
+    const candles = mockCandles(ticker.toUpperCase(), from)
+    if (!candles) return Response.json({ error: 'Ticker not found or unavailable' }, { status: 404 })
+    return Response.json({ ticker: ticker.toUpperCase(), candles, sample: true })
+  }
 
   const startISO = from.toISOString()
   const endISO = endTime.toISOString()

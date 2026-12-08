@@ -1,4 +1,5 @@
 import { alpacaDataFetch, alpacaTradingFetch } from '@/lib/alpaca'
+import { isMockMarket, mockQuote } from '@/lib/mockMarket'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,6 +12,12 @@ export async function GET(request) {
   }
 
   const upper = ticker.toUpperCase()
+
+  if (isMockMarket()) {
+    const quote = mockQuote(upper)
+    if (!quote) return Response.json({ error: 'Ticker not found or unavailable' }, { status: 404 })
+    return Response.json({ ...quote, sample: true })
+  }
 
   try {
     const [snapshotRes, assetRes] = await Promise.all([

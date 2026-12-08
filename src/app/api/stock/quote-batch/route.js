@@ -1,4 +1,5 @@
 import { alpacaDataFetch } from '@/lib/alpaca'
+import { isMockMarket, mockBatchQuote } from '@/lib/mockMarket'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +25,11 @@ export async function GET(req) {
 
   if (symbols.length > 100) {
     return Response.json({ error: 'Too many symbols (max 100)' }, { status: 400 })
+  }
+
+  if (isMockMarket()) {
+    const quotes = Object.fromEntries(symbols.map(s => [s, mockBatchQuote(s)]))
+    return Response.json({ quotes, sample: true })
   }
 
   try {

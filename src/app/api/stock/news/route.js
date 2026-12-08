@@ -1,4 +1,5 @@
 import { alpacaDataFetch } from '@/lib/alpaca'
+import { isMockMarket, mockNews } from '@/lib/mockMarket'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,6 +9,10 @@ export async function GET(request) {
 
   if (!ticker) {
     return Response.json({ error: 'Ticker is required' }, { status: 400 })
+  }
+
+  if (isMockMarket()) {
+    return Response.json({ articles: mockNews(ticker.toUpperCase()), sample: true })
   }
 
   try {

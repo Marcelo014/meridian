@@ -2,10 +2,15 @@ import { auth } from '@clerk/nextjs/server'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { ensureProfile } from '@/lib/profile'
 import { alpacaDataFetch } from '@/lib/alpaca'
+import { isMockMarket, mockBatchQuote } from '@/lib/mockMarket'
 
 export const dynamic = 'force-dynamic'
 
 async function fetchAlpacaQuote(ticker) {
+  if (isMockMarket()) {
+    const { price, change_percent } = mockBatchQuote(ticker)
+    return { ticker, price, change: change_percent }
+  }
   try {
     const res = await alpacaDataFetch(`/v2/stocks/${ticker}/snapshot?feed=iex`)
     if (!res.ok) return { ticker, price: null, change: null }
