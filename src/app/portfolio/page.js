@@ -5,31 +5,19 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
 import Link from 'next/link'
 import DebriefModal from '@/app/components/portfolio/DebriefModal'
+import AnimatedNumber from '@/app/components/ui/AnimatedNumber'
+import {
+  formatCurrency,
+  formatSignedCurrency,
+  formatShares,
+  formatPercent,
+  directionColor,
+} from '@/lib/format'
 
 const POLL_INTERVAL_MS = 4000
 const TX_PAGE_SIZE = 50
 const SUGGESTED_TICKERS = ['AAPL', 'TSLA', 'NVDA']
-
-function formatCurrency(n) {
-  if (!Number.isFinite(n)) return '—'
-  return n.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-}
-
-function formatShares(n) {
-  if (!Number.isFinite(n)) return '—'
-  return parseFloat(n.toFixed(4)).toString()
-}
-
-function formatPercent(n) {
-  if (!Number.isFinite(n)) return '—'
-  const sign = n >= 0 ? '+' : ''
-  return `${sign}${n.toFixed(2)}%`
-}
+const ALLOCATION_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
 
 function formatDateTime(iso) {
   if (!iso) return '—'
@@ -47,11 +35,70 @@ function formatDateTime(iso) {
   }
 }
 
+function Th({ children, align = 'right' }) {
+  return (
+    <th scope="col" className={`label-caps px-3 py-2 font-semibold ${align === 'left' ? 'text-left' : 'text-right'}`}>
+      {children}
+    </th>
+  )
+}
+
+function PageHeader({ subtitle = true }) {
+  return (
+    <div className="mb-6">
+      <h1 className="font-serif text-4xl mb-1">Portfolio</h1>
+      {subtitle && (
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+          Your paper trading positions and history.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Thin bar of each holding's share of total value, plus cash, with a text legend. */
+function AllocationBar({ segments, total }) {
+  if (!(total > 0)) return null
+  return (
+    <figure className="mt-5">
+      <div
+        className="flex h-2 w-full overflow-hidden rounded-full"
+        role="img"
+        aria-label={`Allocation: ${segments.map(s => `${s.label} ${((s.value / total) * 100).toFixed(1)}%`).join(', ')}`}
+        style={{ background: 'var(--surface-2)' }}>
+        {segments.map(s => (
+          <span
+            key={s.label}
+            style={{
+              width: `${(s.value / total) * 100}%`,
+              background: s.color,
+              boxShadow: 'inset -1px 0 0 var(--surface)',
+            }}
+          />
+        ))}
+      </div>
+      <figcaption>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs" aria-hidden="true">
+          {segments.map(s => (
+            <li key={s.label} className="flex items-center gap-1.5">
+              <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color, border: '1px solid var(--border)' }} />
+              <span className={s.isCash ? '' : 'font-mono'}>{s.label}</span>
+              <span className="font-mono" style={{ color: 'var(--muted)' }}>
+                {((s.value / total) * 100).toFixed(1)}%
+              </span>
+            </li>
+          ))}
+        </ul>
+      </figcaption>
+    </figure>
+  )
+}
+
 export default function PortfolioPage() {
   const router = useRouter()
   const { isLoaded, userId } = useAuth()
   const [positions, setPositions] = useState([])
-  const [prices, setPrices] = useState({}) // { TICKER: { price, change_percent } }
+  const [prices, setPrices] = useState({}) // { TICKER: { price, open, change_percent } }
   const [cashBalance, setCashBalance] = useState(0)
   const [startingCash, setStartingCash] = useState(0)
   const [transactions, setTransactions] = useState([])
@@ -60,7 +107,7 @@ export default function PortfolioPage() {
   const [txLoadingMore, setTxLoadingMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-const [debriefId, setDebriefId] = useState(null)
+  const [debriefId, setDebriefId] = useState(null)
 
   // Fetch positions + cash
   const fetchPositions = useCallback(async () => {
@@ -89,12 +136,12 @@ const [debriefId, setDebriefId] = useState(null)
       if (!res.ok) return
       const data = await res.json()
       setPrices(data.quotes || {})
-    } catch (err) {
+    } catch {
       // Silent — next poll will retry
     }
   }, [])
 
-  // Fetch first page of transactions
+  // Fetch a page of transactions
   const fetchTransactions = useCallback(async (offset = 0, append = false) => {
     if (!userId) return
     try {
@@ -140,7 +187,7 @@ const [debriefId, setDebriefId] = useState(null)
     fetchPrices(tickers)
   }, [positions, fetchPrices])
 
-  // Polling for prices (every 4s) with tab visibility pausing
+  // Polling for prices with tab visibility pausing
   useEffect(() => {
     if (positions.length === 0) return
     const tickers = positions.map(p => p.ticker)
@@ -178,26 +225,42 @@ const [debriefId, setDebriefId] = useState(null)
     return () => window.removeEventListener('paper:changed', handleChanged)
   }, [fetchPositions, fetchTransactions])
 
-  // Compute portfolio metrics
-  const { investedValue, totalValue, totalReturn, totalReturnPct } = useMemo(() => {
+  // Portfolio metrics
+  const { investedValue, totalValue, totalReturn, totalReturnPct, dayChange, dayChangePct, allocation } = useMemo(() => {
     let invested = 0
+    let day = 0
+    let dayBase = 0
+    const holdings = []
     for (const p of positions) {
-      const cur = prices[p.ticker]?.price
-      if (Number.isFinite(cur)) {
-        invested += cur * p.shares
-      } else {
-        // Fallback to cost basis if no current price
-        invested += p.cost_basis
+      const quote = prices[p.ticker]
+      const cur = quote?.price
+      // Fall back to cost basis if no current price
+      const value = Number.isFinite(cur) ? cur * p.shares : p.cost_basis
+      invested += value
+      holdings.push({ label: p.ticker, value })
+      if (Number.isFinite(cur) && Number.isFinite(quote?.open)) {
+        day += (cur - quote.open) * p.shares
+        dayBase += quote.open * p.shares
       }
     }
     const total = cashBalance + invested
     const ret = total - startingCash
     const retPct = startingCash > 0 ? (ret / startingCash) * 100 : 0
+
+    holdings.sort((a, b) => b.value - a.value)
+    const segments = holdings.map((h, i) => ({ ...h, color: ALLOCATION_COLORS[i % ALLOCATION_COLORS.length] }))
+    if (cashBalance > 0) {
+      segments.push({ label: 'Cash', value: cashBalance, color: 'var(--muted)', isCash: true })
+    }
+
     return {
       investedValue: invested,
       totalValue: total,
       totalReturn: ret,
       totalReturnPct: retPct,
+      dayChange: dayBase > 0 ? day : null,
+      dayChangePct: dayBase > 0 ? (day / (total - day)) * 100 : null,
+      allocation: segments,
     }
   }, [positions, prices, cashBalance, startingCash])
 
@@ -207,36 +270,18 @@ const [debriefId, setDebriefId] = useState(null)
     setTxLoadingMore(false)
   }
 
-  function handleDebriefClick(transactionId) {
-  setDebriefId(transactionId)
-}
-
-  function handleTradeClick(ticker, e) {
-    e.stopPropagation()
-    // Navigate to stock page, modal will open via query param... actually no,
-    // simpler: just navigate to the stock page and the user clicks Buy/Sell there
-    router.push(`/stock/${ticker}`)
-  }
-
   // Signed-out state
   if (isLoaded && !userId) {
     return (
       <div className="max-w-5xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold mb-1">Portfolio</h1>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            Track your paper trading positions and history.
-          </p>
-        </div>
+        <PageHeader />
         <div className="rounded-xl p-5"
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <p className="font-semibold mb-1">Sign in required</p>
-          <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
             Sign in to view your portfolio and trade.
           </p>
-          <Link href="/sign-in"
-            className="inline-block px-4 py-2 rounded-lg text-sm font-semibold"
-            style={{ background: 'var(--accent)', color: 'white' }}>
+          <Link href="/sign-in" className="btn-emerald inline-block px-4 py-2 rounded-lg text-sm">
             Sign in
           </Link>
         </div>
@@ -246,94 +291,84 @@ const [debriefId, setDebriefId] = useState(null)
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold mb-1">Portfolio</h1>
-        </div>
-        <div className="rounded-xl p-5 mb-6"
-          style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading...</p>
-        </div>
+      <div className="max-w-5xl mx-auto animate-pulse">
+        <PageHeader subtitle={false} />
+        <div className="h-40 rounded-xl mb-6" style={{ background: 'var(--surface-2)' }} />
+        <div className="h-48 rounded-xl" style={{ background: 'var(--surface-2)' }} />
       </div>
     )
   }
 
   return (
     <div className="max-w-5xl mx-auto">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold mb-1">Portfolio</h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          Track your paper trading positions and history.
-        </p>
-      </div>
+      <PageHeader />
 
       {/* SUMMARY */}
-      <div className="rounded-xl p-6 mb-6"
+      <section aria-label="Summary" className="rounded-xl p-5 sm:p-6 mb-8"
         style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-        <p className="text-xs uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>
-          Total value
+        <p className="label-caps mb-1">Total value</p>
+        <p className="font-serif text-5xl sm:text-6xl leading-none mb-3">
+          <AnimatedNumber value={totalValue} mono={false} format={formatCurrency} color="var(--text)" />
         </p>
-        <p className="text-4xl font-mono font-bold mb-3">{formatCurrency(totalValue)}</p>
-        <div className="flex items-center gap-2 mb-5">
-          <span className="text-lg font-mono font-semibold"
-            style={{ color: totalReturn >= 0 ? 'var(--accent)' : '#dc2626' }}>
-            {totalReturn >= 0 ? '+' : ''}{formatCurrency(totalReturn)}
-          </span>
-          <span className="text-sm font-mono"
-            style={{ color: totalReturn >= 0 ? 'var(--accent)' : '#dc2626' }}>
-            ({formatPercent(totalReturnPct)})
-          </span>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            since start
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-4 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
-          <div>
-            <p className="text-xs uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Cash</p>
-            <p className="text-base font-mono font-semibold">{formatCurrency(cashBalance)}</p>
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <div className="flex items-baseline gap-2">
+            <dt style={{ color: 'var(--muted)' }}>Today</dt>
+            <dd className="font-mono" style={{ color: directionColor(dayChange) }}>
+              {dayChange == null ? '—' : `${formatSignedCurrency(dayChange)} (${formatPercent(dayChangePct)})`}
+            </dd>
           </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Invested</p>
-            <p className="text-base font-mono font-semibold">{formatCurrency(investedValue)}</p>
+          <div className="flex items-baseline gap-2">
+            <dt style={{ color: 'var(--muted)' }}>Since start</dt>
+            <dd className="font-mono" style={{ color: directionColor(totalReturn) }}>
+              {formatSignedCurrency(totalReturn)} ({formatPercent(totalReturnPct)})
+            </dd>
           </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Starting cash</p>
-            <p className="text-base font-mono font-semibold">{formatCurrency(startingCash)}</p>
-          </div>
-        </div>
-      </div>
+        </dl>
+
+        <AllocationBar segments={allocation} total={totalValue} />
+
+        <dl className="grid grid-cols-3 gap-4 pt-4 mt-5" style={{ borderTop: '1px solid var(--border)' }}>
+          {[
+            ['Cash', cashBalance],
+            ['Invested', investedValue],
+            ['Starting cash', startingCash],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="label-caps mb-1">{label}</dt>
+              <dd className="text-sm sm:text-base font-mono font-semibold">{formatCurrency(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       {error && (
-        <div className="rounded-lg p-3 mb-4 flex items-start justify-between gap-3"
-          style={{ background: 'rgba(220, 38, 38, 0.1)', border: '1px solid #dc2626' }}>
-          <p className="text-sm" style={{ color: '#dc2626' }}>{error}</p>
-          <button onClick={() => setError(null)}
-            className="text-sm font-semibold" style={{ color: '#dc2626' }}>
+        <div role="alert" className="rounded-lg p-3 mb-4 flex items-start justify-between gap-3"
+          style={{ background: 'color-mix(in srgb, var(--down) 10%, transparent)', border: '1px solid var(--down)' }}>
+          <p className="text-sm" style={{ color: 'var(--down)' }}>{error}</p>
+          <button type="button" onClick={() => setError(null)}
+            className="text-sm font-semibold" style={{ color: 'var(--down)' }}>
             Dismiss
           </button>
         </div>
       )}
 
       {/* OPEN POSITIONS */}
-      <h2 className="text-xs font-semibold uppercase tracking-wider mb-3"
-        style={{ color: 'var(--text-muted)' }}>
-        Open positions
-      </h2>
-      <div className="rounded-xl mb-8 overflow-hidden"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <section aria-labelledby="holdings-heading" className="mb-10">
+        <h2 id="holdings-heading" className="font-serif text-2xl mb-2">Holdings</h2>
+        <hr className="rule" />
         {positions.length === 0 ? (
-          <div className="p-6 text-center">
-            <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
-              You haven't bought any stocks yet.
+          <div className="py-8 text-center">
+            <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>
+              You haven&apos;t bought any stocks yet.
             </p>
             <div className="flex items-center justify-center gap-2 flex-wrap">
               {SUGGESTED_TICKERS.map(t => (
                 <Link key={t} href={`/stock/${t}`}
-                  className="px-3 py-1.5 rounded-lg text-sm font-mono font-semibold transition-opacity hover:opacity-80"
+                  className="px-3 py-1.5 rounded-full text-sm font-mono font-semibold"
                   style={{
-                    background: 'var(--bg)',
-                    border: '1px solid var(--accent)',
-                    color: 'var(--accent)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--emerald-text)',
                   }}>
                   {t}
                 </Link>
@@ -345,19 +380,13 @@ const [debriefId, setDebriefId] = useState(null)
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  <th className="text-left p-3 text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}>Ticker</th>
-                  <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}>Shares</th>
-                  <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}>Avg buy</th>
-                  <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}>Current</th>
-                  <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}>Market value</th>
-                  <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}>Unrealized P/L</th>
-                  <th className="p-3"></th>
+                  <Th align="left">Ticker</Th>
+                  <Th>Shares</Th>
+                  <Th>Avg buy</Th>
+                  <Th>Current</Th>
+                  <Th>Market value</Th>
+                  <Th>Unrealized P/L</Th>
+                  <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -369,43 +398,43 @@ const [debriefId, setDebriefId] = useState(null)
                   const unrealizedPlPct = hasCurrent
                     ? ((cur - p.avg_buy_price) / p.avg_buy_price) * 100
                     : null
-                  const plColor = unrealizedPl == null
-                    ? 'var(--text)'
-                    : unrealizedPl >= 0 ? 'var(--accent)' : '#dc2626'
 
                   return (
                     <tr key={p.ticker}
+                      // Mouse users can click anywhere on the row; keyboard
+                      // users get the ticker link and the Trade link.
                       onClick={() => router.push(`/stock/${p.ticker}`)}
-                      className="hover-lift cursor-pointer"
+                      className="cursor-pointer hover:bg-[var(--surface)]"
                       style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td className="p-3 font-mono font-semibold">{p.ticker}</td>
-                      <td className="p-3 font-mono text-right">{formatShares(p.shares)}</td>
-                      <td className="p-3 font-mono text-right">{formatCurrency(p.avg_buy_price)}</td>
-                      <td className="p-3 font-mono text-right">
+                      <th scope="row" className="px-3 py-3 text-left font-mono font-semibold">
+                        <Link href={`/stock/${p.ticker}`} onClick={e => e.stopPropagation()} className="rounded-sm hover:underline underline-offset-4">
+                          {p.ticker}
+                        </Link>
+                      </th>
+                      <td className="px-3 py-3 font-mono text-right">{formatShares(p.shares)}</td>
+                      <td className="px-3 py-3 font-mono text-right">{formatCurrency(p.avg_buy_price)}</td>
+                      <td className="px-3 py-3 font-mono text-right">
                         {hasCurrent ? formatCurrency(cur) : '—'}
                       </td>
-                      <td className="p-3 font-mono text-right">
+                      <td className="px-3 py-3 font-mono text-right">
                         {hasCurrent ? formatCurrency(marketValue) : '—'}
                       </td>
-                      <td className="p-3 font-mono text-right" style={{ color: plColor }}>
+                      <td className="px-3 py-3 font-mono text-right" style={{ color: directionColor(unrealizedPl, 'var(--text)') }}>
                         {unrealizedPl == null ? (
                           '—'
                         ) : (
                           <>
-                            <div>{unrealizedPl >= 0 ? '+' : ''}{formatCurrency(unrealizedPl)}</div>
+                            <div>{formatSignedCurrency(unrealizedPl)}</div>
                             <div className="text-xs">{formatPercent(unrealizedPlPct)}</div>
                           </>
                         )}
                       </td>
-                      <td className="p-3 text-right">
-                        <button onClick={(e) => handleTradeClick(p.ticker, e)}
-                          className="px-3 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-80"
-                          style={{
-                            background: 'var(--accent)',
-                            color: 'white',
-                          }}>
+                      <td className="px-3 py-3 text-right">
+                        <Link href={`/stock/${p.ticker}`} onClick={e => e.stopPropagation()}
+                          aria-label={`Trade ${p.ticker}`}
+                          className="btn-emerald inline-block px-3 py-1 rounded-md text-xs">
                           Trade
-                        </button>
+                        </Link>
                       </td>
                     </tr>
                   )
@@ -414,86 +443,68 @@ const [debriefId, setDebriefId] = useState(null)
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* TRANSACTION HISTORY */}
-      <h2 className="text-xs font-semibold uppercase tracking-wider mb-3"
-        style={{ color: 'var(--text-muted)' }}>
-        Transaction history
-      </h2>
-      <div className="rounded-xl mb-8 overflow-hidden"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <section aria-labelledby="history-heading" className="mb-8">
+        <h2 id="history-heading" className="font-serif text-2xl mb-2">Transaction history</h2>
+        <hr className="rule" />
         {transactions.length === 0 ? (
-          <div className="p-6 text-center">
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              No trades yet.
-            </p>
-          </div>
+          <p className="py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+            No trades yet.
+          </p>
         ) : (
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    <th className="text-left p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Date</th>
-                    <th className="text-left p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Ticker</th>
-                    <th className="text-left p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Action</th>
-                    <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Shares</th>
-                    <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Price</th>
-                    <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Total</th>
-                    <th className="text-right p-3 text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}>Realized P/L</th>
-                    <th className="p-3"></th>
+                    <Th align="left">Date</Th>
+                    <Th align="left">Ticker</Th>
+                    <Th align="left">Action</Th>
+                    <Th>Shares</Th>
+                    <Th>Price</Th>
+                    <Th>Total</Th>
+                    <Th>Realized P/L</Th>
+                    <th scope="col" className="px-3 py-2"><span className="sr-only">Debrief</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {transactions.map((t) => {
                     const isBuy = t.action === 'buy'
-                    const actionColor = isBuy ? 'var(--accent)' : '#dc2626'
-                    const plColor = t.realized_pl == null
-                      ? 'var(--text)'
-                      : t.realized_pl >= 0 ? 'var(--accent)' : '#dc2626'
+                    const actionColor = isBuy ? 'var(--up)' : 'var(--down)'
                     return (
                       <tr key={t.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                        <td className="p-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-3 py-3 text-xs font-mono whitespace-nowrap" style={{ color: 'var(--muted)' }}>
                           {formatDateTime(t.executed_at)}
                         </td>
-                        <td className="p-3 font-mono font-semibold">{t.ticker}</td>
-                        <td className="p-3">
-                          <span className="px-2 py-0.5 rounded text-xs font-semibold uppercase"
-                            style={{
-                              background: 'transparent',
-                              color: actionColor,
-                              border: `1px solid ${actionColor}`,
-                            }}>
+                        <td className="px-3 py-3 font-mono font-semibold">
+                          <Link href={`/stock/${t.ticker}`} className="rounded-sm hover:underline underline-offset-4">{t.ticker}</Link>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className="label-caps px-2 py-0.5 rounded"
+                            style={{ color: actionColor, border: `1px solid ${actionColor}` }}>
                             {t.action}
                           </span>
                         </td>
-                        <td className="p-3 font-mono text-right">{formatShares(t.shares)}</td>
-                        <td className="p-3 font-mono text-right">{formatCurrency(t.price)}</td>
-                        <td className="p-3 font-mono text-right">{formatCurrency(t.total)}</td>
-                        <td className="p-3 font-mono text-right" style={{ color: plColor }}>
-                          {t.realized_pl == null
-                            ? '—'
-                            : `${t.realized_pl >= 0 ? '+' : ''}${formatCurrency(t.realized_pl)}`}
+                        <td className="px-3 py-3 font-mono text-right">{formatShares(t.shares)}</td>
+                        <td className="px-3 py-3 font-mono text-right">{formatCurrency(t.price)}</td>
+                        <td className="px-3 py-3 font-mono text-right">{formatCurrency(t.total)}</td>
+                        <td className="px-3 py-3 font-mono text-right" style={{ color: directionColor(t.realized_pl, 'var(--text)') }}>
+                          {t.realized_pl == null ? '—' : formatSignedCurrency(t.realized_pl)}
                         </td>
-                        <td className="p-3 text-right">
+                        <td className="px-3 py-3 text-right">
                           {!isBuy && (
-                            <button onClick={() => handleDebriefClick(t.id)}
-  className="px-3 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-80"
-  style={{
-    background: 'transparent',
-    color: 'var(--accent)',
-    border: '1px solid var(--accent)',
-  }}>
-  Debrief
-</button>
+                            <button type="button" onClick={() => setDebriefId(t.id)}
+                              aria-label={`Debrief this ${t.ticker} sale`}
+                              className="px-3 py-1 rounded-md text-xs font-semibold"
+                              style={{
+                                background: 'transparent',
+                                color: 'var(--emerald-text)',
+                                border: '1px solid var(--emerald)',
+                              }}>
+                              Debrief
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -503,28 +514,23 @@ const [debriefId, setDebriefId] = useState(null)
               </table>
             </div>
             {txOffset < txTotalCount && (
-              <div className="p-3 text-center" style={{ borderTop: '1px solid var(--border)' }}>
-                <button onClick={handleLoadMore} disabled={txLoadingMore}
-                  className="px-4 py-2 rounded-lg text-sm font-semibold transition-opacity"
-                  style={{
-                    background: 'transparent',
-                    color: 'var(--accent)',
-                    border: '1px solid var(--accent)',
-                    opacity: txLoadingMore ? 0.4 : 1,
-                    cursor: txLoadingMore ? 'not-allowed' : 'pointer',
-                  }}>
-                  {txLoadingMore ? 'Loading...' : `Load more (${txTotalCount - txOffset} remaining)`}
+              <div className="pt-4 text-center">
+                <button type="button" onClick={handleLoadMore} disabled={txLoadingMore}
+                  className="btn-ghost px-4 py-2 rounded-lg text-sm font-semibold"
+                  style={{ opacity: txLoadingMore ? 0.4 : 1 }}>
+                  {txLoadingMore ? 'Loading…' : `Load more (${txTotalCount - txOffset} remaining)`}
                 </button>
               </div>
             )}
           </>
         )}
-      </div>
+      </section>
+
       <DebriefModal
-  open={debriefId !== null}
-  onClose={() => setDebriefId(null)}
-  transactionId={debriefId}
-/>
+        open={debriefId !== null}
+        onClose={() => setDebriefId(null)}
+        transactionId={debriefId}
+      />
     </div>
   )
 }

@@ -4,22 +4,32 @@ import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@clerk/nextjs'
 import Link from 'next/link'
 import ConfirmModal from '@/app/components/ConfirmModal'
+import { useTheme, setTheme } from '@/lib/theme'
+import { formatCurrency } from '@/lib/format'
 
-function Toggle({ enabled, onToggle, disabled }) {
+function Toggle({ enabled, onToggle, disabled, label }) {
   return (
     <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={label}
       onClick={onToggle}
       disabled={disabled}
       className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
       style={{
-        background: enabled ? 'var(--accent)' : 'var(--border)',
+        background: enabled ? 'var(--emerald)' : 'var(--surface-2)',
+        border: '1px solid var(--border)',
         opacity: disabled ? 0.4 : 1,
-        cursor: disabled ? 'not-allowed' : 'pointer',
         flexShrink: 0,
       }}>
       <span
-        className="inline-block h-4 w-4 rounded-full bg-white transition-transform"
-        style={{ transform: enabled ? 'translateX(24px)' : 'translateX(4px)' }}
+        aria-hidden="true"
+        className="inline-block h-4 w-4 rounded-full transition-transform"
+        style={{
+          background: enabled ? 'var(--on-emerald)' : 'var(--muted)',
+          transform: enabled ? 'translateX(22px)' : 'translateX(3px)',
+        }}
       />
     </button>
   )
@@ -35,20 +45,9 @@ const PRESETS = [
 const MIN_CASH = 1000
 const MAX_CASH = 1_000_000_000
 
-function formatCurrency(n) {
-  if (!Number.isFinite(n)) return '—'
-  return n.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-}
-
 export default function SettingsPage() {
   const { isLoaded, userId } = useAuth()
-  const [light, setLight] = useState(false)
-  const [themeLoaded, setThemeLoaded] = useState(false)
+  const light = useTheme() === 'light'
 
   // Paper trading state
   const [paperLoading, setPaperLoading] = useState(true)
@@ -63,23 +62,9 @@ export default function SettingsPage() {
   // Modal state — type is 'starting-cash' or 'reset' or null
   const [confirmType, setConfirmType] = useState(null)
 
-  // Theme
-  useEffect(() => {
-    const saved = localStorage.getItem('theme')
-    if (saved === 'light') setLight(true)
-    setThemeLoaded(true)
-  }, [])
-
+  // Theme lives on <html data-theme>; the root layout restores it before paint.
   function toggleTheme() {
-    const next = !light
-    setLight(next)
-    if (next) {
-      document.documentElement.classList.add('light')
-      localStorage.setItem('theme', 'light')
-    } else {
-      document.documentElement.classList.remove('light')
-      localStorage.setItem('theme', 'dark')
-    }
+    setTheme(light ? 'dark' : 'light')
   }
 
   // Paper trading fetch
@@ -180,38 +165,34 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-8">
-        <h1 className="text-2xl font-bold mb-1">Settings</h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+        <h1 className="font-serif text-4xl mb-1">Settings</h1>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
           Manage your preferences and account.
         </p>
       </div>
 
       {/* APPEARANCE */}
       <div className="mb-8">
-        <h2 className="text-xs font-semibold uppercase tracking-wider mb-3"
-          style={{ color: 'var(--text-muted)' }}>
+        <h2 className="label-caps mb-3">
           Appearance
         </h2>
-        <div className="hover-lift rounded-xl p-5 flex items-center justify-between gap-4"
+        <div className="rounded-xl p-5 flex items-center justify-between gap-4"
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <div>
-            <p className="font-semibold mb-1">Light Mode</p>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="font-semibold mb-1">Light mode</p>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>
               {light
-                ? 'Light theme is active.'
+                ? 'Paper theme is active.'
                 : 'Dark theme is active. Toggle to switch.'}
             </p>
           </div>
-          {themeLoaded && (
-            <Toggle enabled={light} onToggle={toggleTheme} />
-          )}
+          <Toggle enabled={light} onToggle={toggleTheme} label="Light mode" />
         </div>
       </div>
 
       {/* PAPER TRADING */}
       <div className="mb-8">
-        <h2 className="text-xs font-semibold uppercase tracking-wider mb-3"
-          style={{ color: 'var(--text-muted)' }}>
+        <h2 className="label-caps mb-3">
           Paper Trading
         </h2>
 
@@ -219,14 +200,14 @@ export default function SettingsPage() {
           <div className="rounded-xl p-5"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
             <p className="font-semibold mb-1">Sign in required</p>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>
               Sign in to manage your starting cash and reset your portfolio.
             </p>
           </div>
         ) : paperLoading ? (
           <div className="rounded-xl p-5"
             style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading...</p>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading...</p>
           </div>
         ) : (
           <div className="rounded-xl p-5 space-y-6"
@@ -236,19 +217,18 @@ export default function SettingsPage() {
             <div className="flex items-end justify-between gap-4 pb-5"
               style={{ borderBottom: '1px solid var(--border)' }}>
               <div>
-                <p className="text-xs uppercase tracking-wider mb-1"
-                  style={{ color: 'var(--text-muted)' }}>
+                <p className="label-caps mb-1">
                   Current cash
                 </p>
-                <p className="text-2xl font-bold">{formatCurrency(cashBalance)}</p>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-2xl font-mono font-semibold">{formatCurrency(cashBalance)}</p>
+                <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
                   Starting cash: {formatCurrency(startingCash)}
                 </p>
               </div>
               <Link
                 href="/portfolio"
                 className="text-sm hover:underline"
-                style={{ color: 'var(--accent)' }}>
+                style={{ color: 'var(--emerald-text)' }}>
                 View portfolio →
               </Link>
             </div>
@@ -256,7 +236,7 @@ export default function SettingsPage() {
             {/* Starting cash selector */}
             <div>
               <p className="font-semibold mb-1">Starting cash</p>
-              <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>
                 Changing this wipes your positions and transaction history.
               </p>
 
@@ -268,12 +248,14 @@ export default function SettingsPage() {
                   return (
                     <button
                       key={preset.value}
+                      type="button"
                       onClick={() => handlePresetClick(preset.value)}
-                      className="py-2 px-3 rounded-lg text-sm font-semibold transition-colors"
+                      aria-pressed={active}
+                      className="py-2 px-3 rounded-lg text-sm font-mono font-semibold"
                       style={{
-                        background: active ? 'var(--accent)' : 'transparent',
-                        color: active ? 'white' : 'var(--text)',
-                        border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+                        background: active ? 'var(--emerald)' : 'transparent',
+                        color: active ? 'var(--on-emerald)' : 'var(--text)',
+                        border: `1px solid ${active ? 'var(--emerald)' : 'var(--border)'}`,
                       }}>
                       {preset.label}
                     </button>
@@ -283,39 +265,37 @@ export default function SettingsPage() {
 
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm"
-                  style={{ color: 'var(--text-muted)' }}>
+                  style={{ color: 'var(--muted)' }}>
                   $
                 </span>
                 <input
                   type="text"
                   inputMode="decimal"
+                  aria-label="Custom starting cash amount"
+                  aria-invalid={customInputInvalid}
                   value={customInput}
                   onChange={handleCustomChange}
                   placeholder="Custom amount"
-                  className="w-full py-2 pl-7 pr-3 rounded-lg text-sm outline-none transition-colors"
+                  className="w-full py-2 pl-7 pr-3 rounded-lg text-sm font-mono"
                   style={{
                     background: 'var(--bg)',
-                    border: `1px solid ${customInputInvalid ? '#dc2626' : 'var(--border)'}`,
+                    border: `1px solid ${customInputInvalid ? 'var(--down)' : 'var(--border)'}`,
                     color: 'var(--text)',
                   }}
                 />
               </div>
               {customInputInvalid && (
-                <p className="text-xs mt-2" style={{ color: '#dc2626' }}>
+                <p className="text-xs mt-2" role="alert" style={{ color: 'var(--down)' }}>
                   Must be between {formatCurrency(MIN_CASH)} and {formatCurrency(MAX_CASH)}
                 </p>
               )}
 
               <button
+                type="button"
                 onClick={() => setConfirmType('starting-cash')}
                 disabled={pendingStartingCash == null || saving}
-                className="mt-4 px-4 py-2 rounded-lg text-sm font-semibold transition-opacity"
-                style={{
-                  background: 'var(--accent)',
-                  color: 'white',
-                  opacity: pendingStartingCash == null || saving ? 0.4 : 1,
-                  cursor: pendingStartingCash == null || saving ? 'not-allowed' : 'pointer',
-                }}>
+                className="btn-emerald mt-4 px-4 py-2 rounded-lg text-sm"
+                style={{ opacity: pendingStartingCash == null || saving ? 0.4 : 1 }}>
                 {saving ? 'Saving...' : 'Save starting cash'}
               </button>
             </div>
@@ -323,32 +303,33 @@ export default function SettingsPage() {
             {/* Reset portfolio */}
             <div className="pt-5" style={{ borderTop: '1px solid var(--border)' }}>
               <p className="font-semibold mb-1">Reset portfolio</p>
-              <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>
                 Wipe all positions and transaction history. Cash resets to your starting amount.
               </p>
               <button
+                type="button"
                 onClick={() => setConfirmType('reset')}
                 disabled={resetting}
-                className="px-4 py-2 rounded-lg text-sm font-semibold transition-opacity"
+                className="px-4 py-2 rounded-lg text-sm font-semibold"
                 style={{
                   background: 'transparent',
-                  color: '#dc2626',
-                  border: '1px solid #dc2626',
+                  color: 'var(--down)',
+                  border: '1px solid var(--down)',
                   opacity: resetting ? 0.4 : 1,
-                  cursor: resetting ? 'not-allowed' : 'pointer',
                 }}>
                 {resetting ? 'Resetting...' : 'Reset portfolio'}
               </button>
             </div>
 
             {paperError && (
-              <div className="rounded-lg p-3 flex items-start justify-between gap-3"
-                style={{ background: 'rgba(220, 38, 38, 0.1)', border: '1px solid #dc2626' }}>
-                <p className="text-sm" style={{ color: '#dc2626' }}>{paperError}</p>
+              <div role="alert" className="rounded-lg p-3 flex items-start justify-between gap-3"
+                style={{ background: 'color-mix(in srgb, var(--down) 10%, transparent)', border: '1px solid var(--down)' }}>
+                <p className="text-sm" style={{ color: 'var(--down)' }}>{paperError}</p>
                 <button
+                  type="button"
                   onClick={() => setPaperError(null)}
                   className="text-sm font-semibold"
-                  style={{ color: '#dc2626' }}>
+                  style={{ color: 'var(--down)' }}>
                   Dismiss
                 </button>
               </div>
@@ -359,14 +340,13 @@ export default function SettingsPage() {
 
       {/* ACCOUNT — placeholder */}
       <div className="mb-8">
-        <h2 className="text-xs font-semibold uppercase tracking-wider mb-3"
-          style={{ color: 'var(--text-muted)' }}>
+        <h2 className="label-caps mb-3">
           Account
         </h2>
         <div className="rounded-xl p-5"
           style={{ background: 'var(--surface)', border: '1px solid var(--border)', opacity: 0.6 }}>
           <p className="font-semibold mb-1">Coming soon</p>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
             Account management options will appear here.
           </p>
         </div>

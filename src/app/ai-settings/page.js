@@ -163,14 +163,17 @@ function Toggle({ enabled, onToggle, disabled }) {
       disabled={disabled}
       className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
       style={{
-        background: enabled ? 'var(--accent)' : 'var(--border)',
+        background: enabled ? 'var(--emerald)' : 'var(--border)',
         opacity: disabled ? 0.4 : 1,
         cursor: disabled ? 'not-allowed' : 'pointer',
         flexShrink: 0,
       }}>
       <span
-        className="inline-block h-4 w-4 rounded-full bg-white transition-transform"
-        style={{ transform: enabled ? 'translateX(24px)' : 'translateX(4px)' }}
+        className="inline-block h-4 w-4 rounded-full transition-transform"
+        style={{
+          background: enabled ? 'var(--on-emerald)' : 'var(--surface)',
+          transform: enabled ? 'translateX(24px)' : 'translateX(4px)',
+        }}
       />
     </button>
   )
@@ -239,10 +242,10 @@ function Questionnaire({ onComplete, onCancel }) {
           <div className="h-1 rounded-full transition-all"
             style={{
               width: `${((currentIndex + 1) / QUESTIONS.length) * 100}%`,
-              background: 'var(--accent)',
+              background: 'var(--emerald)',
             }} />
         </div>
-        <p className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-xs font-mono" style={{ color: 'var(--muted)' }}>
           {currentIndex + 1} / {QUESTIONS.length}
         </p>
       </div>
@@ -258,9 +261,9 @@ function Questionnaire({ onComplete, onCancel }) {
               onClick={() => selectOption(option.score)}
               className="text-left text-sm rounded-lg p-3 transition-all"
               style={{
-                background: isSelected ? 'var(--background)' : 'transparent',
-                border: `1px solid ${isSelected ? 'var(--accent)' : 'var(--border)'}`,
-                color: 'var(--text-primary)',
+                background: isSelected ? 'var(--bg)' : 'transparent',
+                border: `1px solid ${isSelected ? 'var(--emerald)' : 'var(--border)'}`,
+                color: 'var(--text)',
               }}>
               {option.label}
             </button>
@@ -269,7 +272,7 @@ function Questionnaire({ onComplete, onCancel }) {
       </div>
 
       {error && (
-        <p className="text-sm mb-3" style={{ color: 'var(--loss)' }}>{error}</p>
+        <p className="text-sm mb-3" style={{ color: 'var(--down)' }}>{error}</p>
       )}
 
       <div className="flex items-center justify-between gap-3">
@@ -277,9 +280,9 @@ function Questionnaire({ onComplete, onCancel }) {
           disabled={submitting}
           className="text-xs px-3 py-1.5 rounded-lg"
           style={{
-            background: 'var(--background)',
+            background: 'var(--bg)',
             border: '1px solid var(--border)',
-            color: 'var(--text-muted)',
+            color: 'var(--muted)',
             opacity: submitting ? 0.5 : 1,
           }}>
           Cancel
@@ -289,9 +292,9 @@ function Questionnaire({ onComplete, onCancel }) {
             disabled={isFirst || submitting}
             className="text-sm px-4 py-1.5 rounded-lg"
             style={{
-              background: 'var(--background)',
+              background: 'var(--bg)',
               border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
+              color: 'var(--text)',
               opacity: (isFirst || submitting) ? 0.4 : 1,
               cursor: (isFirst || submitting) ? 'not-allowed' : 'pointer',
             }}>
@@ -301,8 +304,8 @@ function Questionnaire({ onComplete, onCancel }) {
             disabled={selectedScore === undefined || submitting}
             className="text-sm px-4 py-1.5 rounded-lg font-semibold"
             style={{
-              background: 'var(--accent)',
-              color: '#0e0e0e',
+              background: 'var(--emerald)',
+              color: 'var(--on-emerald)',
               opacity: (selectedScore === undefined || submitting) ? 0.5 : 1,
               cursor: (selectedScore === undefined || submitting) ? 'not-allowed' : 'pointer',
             }}>
@@ -384,18 +387,18 @@ export default function AISettingsPage() {
     <div className="max-w-2xl mx-auto">
       <div className="mb-8">
         <h1 className="text-2xl font-bold mb-1">AI Settings</h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
           Control how Meridian uses AI to help you understand the market.
         </p>
       </div>
 
       {saveError && !showQuiz && (
         <div className="rounded-xl p-4 mb-6 flex items-center justify-between gap-4"
-          style={{ background: 'var(--surface)', border: '1px solid var(--loss)' }}>
-          <p className="text-sm" style={{ color: 'var(--loss)' }}>{saveError}</p>
+          style={{ background: 'var(--surface)', border: '1px solid var(--down)' }}>
+          <p className="text-sm" style={{ color: 'var(--down)' }}>{saveError}</p>
           <button onClick={clearSaveError}
             className="text-xs px-3 py-1 rounded-lg flex-shrink-0"
-            style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+            style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--muted)' }}>
             Dismiss
           </button>
         </div>
@@ -412,9 +415,9 @@ export default function AISettingsPage() {
       {/* COMPLETION TOAST */}
       {showCompleted && !showQuiz && (
         <div className="hover-lift rounded-xl p-5 mb-6 text-center"
-          style={{ background: 'var(--surface)', border: '1px solid var(--accent)' }}>
+          style={{ background: 'var(--surface)', border: '1px solid var(--emerald)' }}>
           <p className="text-base font-semibold mb-1">AI is now tuned</p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs" style={{ color: 'var(--muted)' }}>
             You can retake the quiz anytime to adjust.
           </p>
         </div>
@@ -423,16 +426,16 @@ export default function AISettingsPage() {
       {/* TOP QUIZ BUTTON — only when quiz hasn't been taken explicitly and no quiz running */}
       {isLoaded && !profileLoading && !showQuiz && !showCompleted && !setExplicitly && userId && (
         <div className="hover-lift rounded-xl p-5 mb-6 flex items-center justify-between gap-4"
-          style={{ background: 'var(--surface)', border: '1px solid var(--accent)' }}>
+          style={{ background: 'var(--surface)', border: '1px solid var(--emerald)' }}>
           <div>
             <p className="font-semibold mb-1">Tune the AI for you</p>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>
               Take an 8-question quiz so the AI matches your level. Optional — takes about 30 seconds.
             </p>
           </div>
           <button onClick={handleStartQuiz}
             className="text-sm px-4 py-1.5 rounded-lg font-semibold flex-shrink-0"
-            style={{ background: 'var(--accent)', color: '#0e0e0e' }}>
+            style={{ background: 'var(--emerald)', color: 'var(--on-emerald)' }}>
             Take quiz
           </button>
         </div>
@@ -444,7 +447,7 @@ export default function AISettingsPage() {
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <div>
             <p className="font-semibold mb-1">AI Features</p>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>
               {masterOn
                 ? 'AI is active. Toggle individual features below.'
                 : 'AI is off. The app works fully without it.'}
@@ -467,7 +470,7 @@ export default function AISettingsPage() {
               }}>
               <div>
                 <p className="text-sm font-semibold mb-0.5">{cap.name}</p>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{cap.description}</p>
+                <p className="text-xs" style={{ color: 'var(--muted)' }}>{cap.description}</p>
               </div>
               <Toggle
                 enabled={capabilities[cap.id]}
@@ -485,20 +488,20 @@ export default function AISettingsPage() {
           style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
           <div>
             <p className="text-sm font-semibold mb-0.5">AI Tuning</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>
               Retake the quiz to update how the AI explains things.
             </p>
           </div>
           <button onClick={handleStartQuiz}
             className="text-xs px-3 py-1.5 rounded-lg font-semibold flex-shrink-0"
-            style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>
+            style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}>
             Retake
           </button>
         </div>
       )}
 
       {!showQuiz && (
-        <p className="text-xs mt-6 text-center" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-xs mt-6 text-center" style={{ color: 'var(--muted)' }}>
           Your preferences sync across devices automatically.
         </p>
       )}

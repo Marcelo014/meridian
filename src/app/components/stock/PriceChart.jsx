@@ -2,48 +2,40 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createChart, CandlestickSeries } from 'lightweight-charts'
+import { useChartTheme, chartOptions } from '@/lib/useChartTheme'
 
 const RANGES = ['1W', '1M', '3M', '1Y']
+const DEFAULT_RANGE = '3M' // the page preloads this range
+
+function seriesColors(c) {
+  return {
+    upColor: c.up,
+    downColor: c.down,
+    borderUpColor: c.up,
+    borderDownColor: c.down,
+    wickUpColor: c.up,
+    wickDownColor: c.down,
+  }
+}
 
 export default function PriceChart({ ticker, candles: initialCandles }) {
   const chartContainerRef = useRef(null)
   const chartRef = useRef(null)
   const seriesRef = useRef(null)
-  const [range, setRange] = useState('3M')
-  const [candles, setCandles] = useState(initialCandles || [])
+  const [range, setRange] = useState(DEFAULT_RANGE)
   const [loading, setLoading] = useState(false)
+  const colors = useChartTheme()
 
   // Initialize chart once
   useEffect(() => {
     if (!chartContainerRef.current) return
 
     const chart = createChart(chartContainerRef.current, {
-      layout: {
-        background: { color: 'transparent' },
-        textColor: '#71717a',
-      },
-      grid: {
-        vertLines: { color: '#2a2a2a' },
-        horzLines: { color: '#2a2a2a' },
-      },
-      crosshair: {
-        vertLine: { color: '#34d399' },
-        horzLine: { color: '#34d399' },
-      },
-      rightPriceScale: { borderColor: '#2a2a2a' },
-      timeScale: { borderColor: '#2a2a2a', timeVisible: true },
       width: chartContainerRef.current.clientWidth,
-      height: 400,
+      height: 360,
+      timeScale: { timeVisible: true },
     })
-
-    const series = chart.addSeries(CandlestickSeries, {
-      upColor: '#4ade80',
-      downColor: '#f87171',
-      borderUpColor: '#4ade80',
-      borderDownColor: '#f87171',
-      wickUpColor: '#4ade80',
-      wickDownColor: '#f87171',
-    })
+    const series = chart.addSeries(CandlestickSeries, {})
 
     chartRef.current = chart
     seriesRef.current = series
@@ -58,32 +50,39 @@ export default function PriceChart({ ticker, candles: initialCandles }) {
     return () => {
       observer.disconnect()
       chart.remove()
+      chartRef.current = null
+      seriesRef.current = null
     }
   }, [])
 
-  // Set initial candles from props
+  // Follow the theme
   useEffect(() => {
-    if (!seriesRef.current || !initialCandles?.length) return
-    seriesRef.current.setData(initialCandles)
-    chartRef.current.timeScale().fitContent()
-    setCandles(initialCandles)
-  }, [initialCandles])
+    if (!colors || !chartRef.current) return
+    chartRef.current.applyOptions(chartOptions(colors))
+    seriesRef.current.applyOptions(seriesColors(colors))
+  }, [colors])
 
-  // Fetch new candles when range changes
+  // Show the preloaded candles for the default range; fetch any other range.
+  // (Previously 3M returned early, so switching back to it never refetched.)
   useEffect(() => {
-    if (!seriesRef.current || range === '3M') return
+    if (!seriesRef.current) return
+
+    if (range === DEFAULT_RANGE && initialCandles?.length) {
+      seriesRef.current.setData(initialCandles)
+      chartRef.current.timeScale().fitContent()
+      return
+    }
+
     let cancelled = false
-
     async function fetchHistory() {
       setLoading(true)
       try {
         const res = await fetch(`/api/stock/history?ticker=${ticker}&range=${range}`)
         const data = await res.json()
-        if (cancelled) return
+        if (cancelled || !seriesRef.current) return
         if (data.candles?.length) {
           seriesRef.current.setData(data.candles)
           chartRef.current.timeScale().fitContent()
-          setCandles(data.candles)
         }
       } catch (err) {
         console.error('Chart fetch error:', err)
@@ -92,31 +91,32 @@ export default function PriceChart({ ticker, candles: initialCandles }) {
       }
     }
 
-    const delay = setTimeout(fetchHistory, 400)
+    const delay = setTimeout(fetchHistory, 250)
     return () => {
       cancelled = true
       clearTimeout(delay)
     }
-  }, [ticker, range])
+  }, [ticker, range, initialCandles])
 
   return (
-    <div className="rounded-xl p-4 mb-6"
+    <section className="rounded-xl p-4 mb-6" aria-label="Price chart"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
 
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>Price Chart</p>
-        <div className="flex gap-1">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h2 className="label-caps">Price chart</h2>
+        <div className="flex gap-1" role="group" aria-label="Chart range">
           {RANGES.map(r => (
             <button
               key={r}
+              type="button"
               onClick={() => setRange(r)}
-              className="px-3 py-1 rounded-lg text-xs font-semibold"
+              aria-pressed={range === r}
+              className="px-3 py-1 rounded-md text-xs font-mono font-semibold"
               style={{
-                background: range === r ? 'var(--accent)' : 'var(--background)',
-                color: range === r ? '#0e0e0e' : 'var(--text-muted)',
-                border: '1px solid var(--border)'
-              }}
-            >
+                background: range === r ? 'var(--emerald)' : 'var(--bg)',
+                color: range === r ? 'var(--on-emerald)' : 'var(--muted)',
+                border: '1px solid var(--border)',
+              }}>
               {r}
             </button>
           ))}
@@ -127,11 +127,11 @@ export default function PriceChart({ ticker, candles: initialCandles }) {
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center z-10 rounded-lg"
             style={{ background: 'var(--surface)' }}>
-            <p style={{ color: 'var(--text-muted)' }}>Loading chart...</p>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading chart…</p>
           </div>
         )}
         <div ref={chartContainerRef} />
       </div>
-    </div>
+    </section>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import { useAuth } from '@clerk/nextjs'
 import PriceChart from '@/app/components/stock/PriceChart'
 import CompanyStats from '@/app/components/stock/CompanyStats'
@@ -12,10 +13,22 @@ import IndicatorPanel from '@/app/components/stock/IndicatorPanel'
 import DataStatus from '@/app/components/DataStatus'
 import { calculateRSI, calculateMACD } from '@/lib/indicators'
 import { useAI } from '@/lib/aiContext'
-import { useValueFlash } from '@/lib/useValueFlash'
 import TradeModal from '@/app/components/stock/TradeModal'
+import AnimatedNumber from '@/app/components/ui/AnimatedNumber'
+import { formatSignedCurrency, formatPercent, directionColor } from '@/lib/format'
 
 const POLL_INTERVAL_MS = 1500
+
+/** JSON body, or null if the request failed in any way. */
+async function fetchJson(url) {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return null
+    return await res.json()
+  } catch {
+    return null
+  }
+}
 
 export default function StockPage() {
   const { ticker } = useParams()
@@ -24,6 +37,7 @@ export default function StockPage() {
   const [stats, setStats] = useState(null)
   const [candles, setCandles] = useState([])
   const [news, setNews] = useState([])
+  const [newsFailed, setNewsFailed] = useState(false)
   const [latestRSI, setLatestRSI] = useState(null)
   const [latestMACD, setLatestMACD] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -33,8 +47,6 @@ export default function StockPage() {
   const [tradeOpen, setTradeOpen] = useState(false)
   const { capabilities } = useAI()
 
-  const priceFlash = useValueFlash(quote?.price)
-
   // Initial data fetch
   useEffect(() => {
     let cancelled = false
@@ -43,29 +55,22 @@ export default function StockPage() {
       setLoading(true)
       setError(null)
       try {
-        const [quoteRes, statsRes, historyRes, newsRes] = await Promise.all([
-          fetch(`/api/stock/quote?ticker=${ticker}`),
-          fetch(`/api/stock/details?ticker=${ticker}`),
-          fetch(`/api/stock/history?ticker=${ticker}&range=3M`),
-          fetch(`/api/stock/news?ticker=${ticker}`),
+        // Only the quote is essential; details, history and news may fail
+        // on their own and the page still renders around them.
+        const [quoteData, statsData, historyData, newsData] = await Promise.all([
+          fetchJson(`/api/stock/quote?ticker=${ticker}`),
+          fetchJson(`/api/stock/details?ticker=${ticker}`),
+          fetchJson(`/api/stock/history?ticker=${ticker}&range=3M`),
+          fetchJson(`/api/stock/news?ticker=${ticker}`),
         ])
-
-        if (!quoteRes.ok) throw new Error(`Quote fetch failed: ${quoteRes.status}`)
-        if (!statsRes.ok) throw new Error(`Stats fetch failed: ${statsRes.status}`)
-        if (!historyRes.ok) throw new Error(`History fetch failed: ${historyRes.status}`)
-        if (!newsRes.ok) throw new Error(`News fetch failed: ${newsRes.status}`)
-
-        const quoteData = await quoteRes.json()
-        const statsData = await statsRes.json()
-        const historyData = await historyRes.json()
-        const newsData = await newsRes.json()
         if (cancelled) return
-        if (quoteData.error) throw new Error(quoteData.error)
+        if (!quoteData || quoteData.error) throw new Error('Quote unavailable')
         setQuote(quoteData)
         setStats(statsData)
-        setNews(newsData.articles || [])
+        setNews(newsData?.articles || [])
+        setNewsFailed(!newsData || !!newsData.error)
 
-        const candleData = historyData.candles || []
+        const candleData = historyData?.candles || []
         setCandles(candleData)
 
         const closes = candleData.map(c => c.close)
@@ -73,7 +78,7 @@ export default function StockPage() {
         const macdValues = calculateMACD(closes)
         setLatestRSI(rsiValues[rsiValues.length - 1] ?? null)
         setLatestMACD(macdValues[macdValues.length - 1] ?? null)
-      } catch (err) {
+      } catch {
         if (cancelled) return
         setError('Could not load stock data.')
       } finally {
@@ -201,130 +206,138 @@ export default function StockPage() {
   if (loading) return (
     <div className="max-w-4xl mx-auto animate-pulse">
       <div className="mb-8">
-        <div className="h-4 w-16 rounded mb-2" style={{ background: 'var(--border)' }} />
-        <div className="h-8 w-48 rounded mb-2" style={{ background: 'var(--border)' }} />
-        <div className="h-12 w-36 rounded" style={{ background: 'var(--border)' }} />
+        <div className="h-4 w-16 rounded mb-2" style={{ background: 'var(--surface-2)' }} />
+        <div className="h-8 w-48 rounded mb-2" style={{ background: 'var(--surface-2)' }} />
+        <div className="h-12 w-36 rounded" style={{ background: 'var(--surface-2)' }} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
-        <div className="h-40 rounded-xl" style={{ background: 'var(--border)' }} />
-        <div className="h-40 rounded-xl" style={{ background: 'var(--border)' }} />
+        <div className="h-40 rounded-xl" style={{ background: 'var(--surface-2)' }} />
+        <div className="h-40 rounded-xl" style={{ background: 'var(--surface-2)' }} />
       </div>
 
-      <div className="h-64 rounded-xl mb-6" style={{ background: 'var(--border)' }} />
+      <div className="h-64 rounded-xl mb-6" style={{ background: 'var(--surface-2)' }} />
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
         {[...Array(4)].map((_, i) => (
-          <div key={i} className="h-20 rounded-xl" style={{ background: 'var(--border)' }} />
+          <div key={i} className="h-20 rounded-xl" style={{ background: 'var(--surface-2)' }} />
         ))}
       </div>
     </div>
   )
 
   if (error) return (
-    <div className="flex flex-col items-center justify-center mt-32 gap-3">
-      <p className="text-4xl">📉</p>
-      <p className="text-lg font-semibold">Couldn't load {ticker}</p>
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+    <div className="flex flex-col items-center justify-center mt-24 gap-3 text-center">
+      <p className="font-serif text-3xl">Couldn&apos;t load {ticker}</p>
+      <p className="text-sm" style={{ color: 'var(--muted)' }}>
         This ticker may not exist or data is temporarily unavailable.
       </p>
-      <a href="/"
-        className="mt-2 px-4 py-2 rounded-lg text-sm font-semibold"
-        style={{ background: 'var(--accent)', color: '#0e0e0e' }}>
+      <Link href="/" className="btn-emerald mt-2 px-4 py-2 rounded-lg text-sm">
         Go home
-      </a>
+      </Link>
     </div>
   )
+
+  const change = Number.isFinite(quote.price) && Number.isFinite(quote.previous_close)
+    ? quote.price - quote.previous_close
+    : null
+  const changePct = change != null && quote.previous_close ? (change / quote.previous_close) * 100 : null
 
   return (
     <div className="max-w-4xl mx-auto">
       {/* Header */}
-      <div className="mb-8">
-        <p className="text-sm font-mono mb-1" style={{ color: 'var(--text-muted)' }}>{quote.ticker}</p>
-        <div className="flex items-center gap-3 mb-2">
-  <h1 className="text-3xl font-bold">{quote.company}</h1>
-  {userId && (
-    <>
-      <button
-        onClick={toggleWatchlist}
-        disabled={watchlistBusy}
-        title={inWatchlist ? 'Remove from watchlist' : 'Add to watchlist'}
-        className="w-7 h-7 rounded-full flex items-center justify-center text-base font-semibold transition-opacity hover:opacity-80"
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          color: inWatchlist ? 'var(--loss)' : 'var(--accent)',
-          opacity: watchlistBusy ? 0.5 : 1,
-          cursor: watchlistBusy ? 'wait' : 'pointer',
-        }}>
-        {inWatchlist ? '×' : '+'}
-      </button>
-      <button
-        onClick={() => setTradeOpen(true)}
-        className="ml-auto px-4 py-1.5 rounded-lg text-sm font-semibold transition-opacity hover:opacity-90"
-        style={{
-          background: 'var(--accent)',
-          color: 'white',
-        }}>
-        Buy / Sell
-      </button>
-    </>
-  )}
-</div>
-        <p className="text-5xl font-mono font-bold"
-          style={{
-            color: priceFlash || 'var(--accent)',
-            transition: 'color 200ms ease-out',
-          }}>
-          {quote.price != null ? `$${quote.price.toFixed(2)}` : 'N/A'}
-        </p>
-        <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
+      <header className="mb-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="label-caps mb-1">
+              <span className="font-mono">{quote.ticker}</span>
+              {stats?.exchange && <span> · {stats.exchange}</span>}
+            </p>
+            <h1 className="font-serif text-3xl sm:text-4xl leading-tight">{quote.company || quote.ticker}</h1>
+          </div>
+          {userId && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleWatchlist}
+                disabled={watchlistBusy}
+                aria-pressed={inWatchlist}
+                className="btn-ghost px-3 py-1.5 rounded-lg text-sm"
+                style={{ opacity: watchlistBusy ? 0.5 : 1, cursor: watchlistBusy ? 'wait' : 'pointer' }}>
+                {inWatchlist ? '✓ Watching' : '+ Watchlist'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTradeOpen(true)}
+                className="btn-emerald px-4 py-1.5 rounded-lg text-sm">
+                Buy / Sell
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-4">
+          <p className="font-serif text-6xl sm:text-7xl leading-none">
+            {Number.isFinite(quote.price) ? (
+              <AnimatedNumber value={quote.price} mono={false} format={n => `$${n.toFixed(2)}`} color="var(--text)" />
+            ) : 'N/A'}
+          </p>
+          {change != null && (
+            <p className="font-mono text-lg" style={{ color: directionColor(change) }}>
+              {formatSignedCurrency(change)} <span className="text-base">({formatPercent(changePct)})</span>
+              <span className="sr-only"> since the previous close</span>
+            </p>
+          )}
+        </div>
+        <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>
           <DataStatus />
         </p>
-      </div>
+      </header>
 
-      <div className={`grid grid-cols-1 gap-4 mb-6 ${capabilities.briefing ? 'sm:grid-cols-2' : ''}`}>
+      <div className={`grid grid-cols-1 gap-4 ${capabilities.briefing ? 'sm:grid-cols-2' : ''}`}>
         <CompanyStats stats={stats} />
         <BriefingCard ticker={ticker} quote={quote} stats={stats} />
       </div>
 
       <PriceChart ticker={quote.ticker} candles={candles} />
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 mb-6">
+      <section aria-label="Today" className="grid grid-cols-2 sm:grid-cols-4 mb-8 rounded-xl overflow-hidden"
+        style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}>
         {[
           { label: 'Open', value: quote.open != null ? `$${quote.open.toFixed(2)}` : 'N/A' },
           { label: 'High', value: quote.high != null ? `$${quote.high.toFixed(2)}` : 'N/A' },
           { label: 'Low', value: quote.low != null ? `$${quote.low.toFixed(2)}` : 'N/A' },
           { label: 'Volume', value: quote.volume != null ? quote.volume.toLocaleString() : 'N/A' },
-        ].map(({ label, value }) => (
-          <div key={label} className="hover-lift rounded-xl p-4"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>{label}</p>
+        ].map(({ label, value }, i) => (
+          <div key={label} className="p-4"
+            style={{
+              borderLeft: i % 2 ? '1px solid var(--border)' : 'none',
+              borderTop: i >= 2 ? '1px solid var(--border)' : 'none',
+            }}>
+            <p className="label-caps mb-1">{label}</p>
             <p className="text-lg font-mono font-semibold">{value}</p>
           </div>
         ))}
-      </div>
+      </section>
 
-      <div className="mb-6">
-        <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-muted)' }}>
-          Indicators
-        </p>
+      <section className="mb-6" aria-labelledby="indicators-heading">
+        <h2 id="indicators-heading" className="label-caps mb-3">Indicators</h2>
         <IndicatorPanel name="RSI (14)" candles={candles} ticker={ticker} company={quote.company} />
         <IndicatorPanel name="MACD" candles={candles} ticker={ticker} company={quote.company} />
-      </div>
+      </section>
 
-      <NewsBar news={news} />
+      <NewsBar news={news} failed={newsFailed} />
 
       <ChatTutor ticker={ticker} quote={quote} stats={stats} news={news} rsi={latestRSI} macd={latestMACD} />
-   <TradeModal
-  open={tradeOpen}
-  onClose={() => setTradeOpen(false)}
-  ticker={ticker}
-  company={quote.company}
-  price={quote.price}
-  rsi={latestRSI}
-  macd={latestMACD}
-/>
+      <TradeModal
+        open={tradeOpen}
+        onClose={() => setTradeOpen(false)}
+        ticker={ticker}
+        company={quote.company}
+        price={quote.price}
+        rsi={latestRSI}
+        macd={latestMACD}
+      />
     </div>
   )
 }

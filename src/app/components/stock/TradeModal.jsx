@@ -1,23 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-
-function formatCurrency(n) {
-  if (!Number.isFinite(n)) return '—'
-  return n.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-}
-
-function formatShares(n) {
-  if (!Number.isFinite(n)) return '0'
-  // Show up to 4 decimals, trim trailing zeros
-  return parseFloat(n.toFixed(4)).toString()
-}
+import Modal from '@/app/components/ui/Modal'
+import { formatCurrency, formatShares } from '@/lib/format'
 
 export default function TradeModal({
   open,
@@ -70,21 +55,6 @@ export default function TradeModal({
       setSuccessMessage(null)
     }
   }, [open])
-
-  // Body scroll lock + ESC to close
-  useEffect(() => {
-    if (!open) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    function onKey(e) {
-      if (e.key === 'Escape' && !submitting) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = prev
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open, submitting, onClose])
 
   function handleSharesChange(e) {
     const raw = e.target.value.replace(/[^0-9.]/g, '')
@@ -181,58 +151,40 @@ export default function TradeModal({
   }
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0, 0, 0, 0.6)' }}
-          onClick={() => {
-            if (!submitting) onClose()
-          }}>
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.15 }}
-            className="rounded-xl p-6 max-w-md w-full"
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-            }}
-            onClick={(e) => e.stopPropagation()}>
-
+    <Modal open={open} onClose={onClose} locked={submitting}>
+      {({ titleId }) => (
+          <>
             {/* Header */}
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-start justify-between gap-4 mb-4">
               <div>
-                <h3 className="text-lg font-bold">{tickerUpper}</h3>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {company || 'Trade'}
+                <h2 id={titleId} className="font-serif text-2xl leading-tight">
+                  Trade <span className="font-mono text-xl">{tickerUpper}</span>
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                  {company || 'Paper trade'}
                 </p>
               </div>
-              <p className="text-2xl font-mono font-bold" style={{ color: 'var(--accent)' }}>
+              <p className="text-2xl font-mono font-semibold">
                 {Number.isFinite(price) ? formatCurrency(price) : '—'}
               </p>
             </div>
 
             {/* Buy/Sell tabs */}
-            <div className="grid grid-cols-2 gap-2 mb-5 p-1 rounded-lg"
+            <div className="grid grid-cols-2 gap-2 mb-5 p-1 rounded-lg" role="group" aria-label="Order side"
               style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
               {['buy', 'sell'].map((t) => {
                 const active = tab === t
                 return (
                   <button
                     key={t}
+                    type="button"
                     onClick={() => handleTabSwitch(t)}
                     disabled={submitting}
-                    className="py-2 rounded-md text-sm font-semibold transition-colors"
+                    aria-pressed={active}
+                    className="py-2 rounded-md text-sm font-semibold"
                     style={{
-                      background: active ? 'var(--accent)' : 'transparent',
-                      color: active ? 'white' : 'var(--text-muted)',
-                      cursor: submitting ? 'not-allowed' : 'pointer',
+                      background: active ? 'var(--emerald)' : 'transparent',
+                      color: active ? 'var(--on-emerald)' : 'var(--muted)',
                     }}>
                     {t === 'buy' ? 'Buy' : 'Sell'}
                   </button>
@@ -241,8 +193,8 @@ export default function TradeModal({
             </div>
 
             {paperLoading ? (
-              <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>
-                Loading...
+              <p className="text-sm py-4" style={{ color: 'var(--muted)' }}>
+                Loading…
               </p>
             ) : (
               <>
@@ -251,10 +203,7 @@ export default function TradeModal({
                   style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
                   {position ? (
                     <>
-                      <p className="text-xs uppercase tracking-wider mb-1"
-                        style={{ color: 'var(--text-muted)' }}>
-                        Your position
-                      </p>
+                      <p className="label-caps mb-1">Your position</p>
                       <p className="text-sm">
                         <span className="font-mono font-semibold">{formatShares(position.shares)}</span>
                         {' '}shares @{' '}
@@ -262,8 +211,8 @@ export default function TradeModal({
                       </p>
                     </>
                   ) : (
-                    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                      You don't own any shares of {tickerUpper} yet.
+                    <p className="text-sm" style={{ color: 'var(--muted)' }}>
+                      You don&apos;t own any shares of {tickerUpper} yet.
                     </p>
                   )}
                 </div>
@@ -271,16 +220,18 @@ export default function TradeModal({
                 {/* Shares input */}
                 <div className="mb-4">
                   <div className="flex items-center justify-between mb-2">
-                    <label className="text-sm font-semibold">Shares</label>
+                    <label htmlFor="trade-shares" className="text-sm font-semibold">Shares</label>
                     <button
+                      type="button"
                       onClick={handleMax}
                       disabled={submitting}
                       className="text-xs font-semibold hover:underline"
-                      style={{ color: 'var(--accent)' }}>
+                      style={{ color: 'var(--emerald-text)' }}>
                       Max
                     </button>
                   </div>
                   <input
+                    id="trade-shares"
                     type="text"
                     inputMode="decimal"
                     value={sharesInput}
@@ -288,7 +239,7 @@ export default function TradeModal({
                     disabled={submitting}
                     placeholder="0"
                     autoFocus
-                    className="w-full py-2 px-3 rounded-lg font-mono outline-none transition-colors"
+                    className="w-full py-2 px-3 rounded-lg font-mono"
                     style={{
                       background: 'var(--bg)',
                       border: '1px solid var(--border)',
@@ -300,7 +251,7 @@ export default function TradeModal({
                 {/* Summary */}
                 <div className="mb-5 space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span style={{ color: 'var(--text-muted)' }}>
+                    <span style={{ color: 'var(--muted)' }}>
                       {tab === 'buy' ? 'Estimated cost' : 'Estimated proceeds'}
                     </span>
                     <span className="font-mono font-semibold">
@@ -308,7 +259,7 @@ export default function TradeModal({
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-sm">
-                    <span style={{ color: 'var(--text-muted)' }}>
+                    <span style={{ color: 'var(--muted)' }}>
                       {tab === 'buy' ? 'Cash available' : 'Cash balance'}
                     </span>
                     <span className="font-mono">{formatCurrency(cashBalance)}</span>
@@ -316,17 +267,17 @@ export default function TradeModal({
                   {tab === 'buy' && sharesValid && estimatedTotal <= cashBalance && (
                     <div className="flex items-center justify-between text-sm pt-2"
                       style={{ borderTop: '1px solid var(--border)' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>Cash after</span>
+                      <span style={{ color: 'var(--muted)' }}>Cash after</span>
                       <span className="font-mono">{formatCurrency(cashBalance - estimatedTotal)}</span>
                     </div>
                   )}
                   {tab === 'sell' && sharesValid && position && sharesNum <= position.shares + 0.000001 && (
                     <div className="flex items-center justify-between text-sm pt-2"
                       style={{ borderTop: '1px solid var(--border)' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>Realized P/L</span>
+                      <span style={{ color: 'var(--muted)' }}>Realized P/L</span>
                       <span className="font-mono font-semibold"
                         style={{
-                          color: (price - position.avg_buy_price) >= 0 ? 'var(--accent)' : '#dc2626',
+                          color: (price - position.avg_buy_price) >= 0 ? 'var(--up)' : 'var(--down)',
                         }}>
                         {formatCurrency((price - position.avg_buy_price) * sharesNum)}
                       </span>
@@ -335,60 +286,52 @@ export default function TradeModal({
                 </div>
 
                 {validationMessage && (
-                  <p className="text-xs mb-3" style={{ color: '#dc2626' }}>
+                  <p className="text-xs mb-3" role="alert" style={{ color: 'var(--down)' }}>
                     {validationMessage}
                   </p>
                 )}
 
                 {error && (
                   <div className="rounded-lg p-3 mb-3"
-                    style={{ background: 'rgba(220, 38, 38, 0.1)', border: '1px solid #dc2626' }}>
-                    <p className="text-sm" style={{ color: '#dc2626' }}>{error}</p>
+                    role="alert"
+                    style={{ background: 'color-mix(in srgb, var(--down) 10%, transparent)', border: '1px solid var(--down)' }}>
+                    <p className="text-sm" style={{ color: 'var(--down)' }}>{error}</p>
                   </div>
                 )}
 
                 {successMessage && (
                   <div className="rounded-lg p-3 mb-3"
-                    style={{ background: 'rgba(34, 197, 94, 0.1)', border: '1px solid var(--accent)' }}>
-                    <p className="text-sm" style={{ color: 'var(--accent)' }}>{successMessage}</p>
+                    role="status"
+                    style={{ background: 'color-mix(in srgb, var(--emerald) 10%, transparent)', border: '1px solid var(--emerald)' }}>
+                    <p className="text-sm" style={{ color: 'var(--emerald-text)' }}>{successMessage}</p>
                   </div>
                 )}
 
                 {/* Action buttons */}
                 <div className="flex items-center justify-end gap-2">
                   <button
+                    type="button"
                     onClick={onClose}
                     disabled={submitting}
-                    className="px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
-                    style={{
-                      background: 'transparent',
-                      color: 'var(--text)',
-                      border: '1px solid var(--border)',
-                      opacity: submitting ? 0.4 : 1,
-                      cursor: submitting ? 'not-allowed' : 'pointer',
-                    }}>
+                    className="btn-ghost px-4 py-2 rounded-lg text-sm font-semibold"
+                    style={{ opacity: submitting ? 0.4 : 1 }}>
                     Cancel
                   </button>
                   <button
+                    type="button"
                     onClick={handleSubmit}
                     disabled={!canSubmit || submitting}
-                    className="px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
-                    style={{
-                      background: 'var(--accent)',
-                      color: 'white',
-                      opacity: (!canSubmit || submitting) ? 0.4 : 1,
-                      cursor: (!canSubmit || submitting) ? 'not-allowed' : 'pointer',
-                    }}>
+                    className="btn-emerald px-4 py-2 rounded-lg text-sm"
+                    style={{ opacity: (!canSubmit || submitting) ? 0.4 : 1 }}>
                     {submitting
-                      ? 'Processing...'
+                      ? 'Processing…'
                       : tab === 'buy' ? 'Buy' : 'Sell'}
                   </button>
                 </div>
               </>
             )}
-          </motion.div>
-        </motion.div>
+          </>
       )}
-    </AnimatePresence>
+    </Modal>
   )
 }

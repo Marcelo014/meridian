@@ -69,7 +69,6 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
           volume: quote?.volume,
           week_52_high: stats?.week_52_high,
           week_52_low: stats?.week_52_low,
-          market_cap: stats?.market_cap,
           news,
           rsi,
           macd,
@@ -107,24 +106,25 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
   }
 
   return (
-    <div className="fixed right-0 top-14 bottom-0 z-40 flex"
-      style={{ pointerEvents: 'none' }}>
+    <div className="fixed right-0 bottom-0 z-40 flex"
+      style={{ top: 'var(--chrome-h)', pointerEvents: 'none' }}>
 
       <div
         className="flex flex-col h-full transition-all duration-300"
         style={{
-          width: open ? '300px' : '0px',
+          width: open ? 'min(300px, calc(100vw - 3rem))' : '0px',
           overflow: 'hidden',
           background: 'var(--surface)',
           borderLeft: '1px solid var(--border)',
           pointerEvents: 'all',
-        }}>
+        }}
+        inert={!open}>
 
         <div className="flex items-center justify-between px-4 py-3 flex-shrink-0"
           style={{ borderBottom: '1px solid var(--border)' }}>
           <p className="text-sm font-semibold">Chat Tutor</p>
           <span className="text-xs px-2 py-0.5 rounded-full"
-            style={{ background: 'var(--background)', color: 'var(--accent)', border: '1px solid var(--border)' }}>
+            style={{ background: 'var(--bg)', color: 'var(--emerald-text)', border: '1px solid var(--border)' }}>
             AI On
           </span>
         </div>
@@ -134,8 +134,8 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
             <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div className="rounded-xl px-3 py-2 text-sm max-w-xs"
                 style={{
-                  background: msg.role === 'user' ? 'var(--accent)' : 'var(--background)',
-                  color: msg.role === 'user' ? '#0e0e0e' : 'var(--text-primary)',
+                  background: msg.role === 'user' ? 'var(--emerald)' : 'var(--bg)',
+                  color: msg.role === 'user' ? 'var(--on-emerald)' : 'var(--text)',
                 }}>
                 {msg.text}
               </div>
@@ -144,7 +144,7 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
           {loading && (
             <div className="flex justify-start">
               <div className="rounded-xl px-3 py-2 text-sm"
-                style={{ background: 'var(--background)', color: 'var(--text-muted)' }}>
+                style={{ background: 'var(--bg)', color: 'var(--muted)' }}>
                 Thinking...
               </div>
             </div>
@@ -154,9 +154,9 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
             <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-semibold transition-opacity"
               style={{
                 background: 'var(--surface)',
-                border: '1px solid var(--accent)',
-                color: 'var(--accent)',
-                boxShadow: '0 2px 12px rgba(0,0,0,0.3)',
+                border: '1px solid var(--emerald)',
+                color: 'var(--emerald-text)',
+                boxShadow: '0 2px 12px var(--shadow)',
               }}>
               {toast}
             </div>
@@ -165,35 +165,38 @@ export default function ChatTutor({ ticker, quote, stats, news, rsi, macd }) {
 
         <form onSubmit={handleSend} className="p-3 flex gap-2 flex-shrink-0"
           style={{ borderTop: '1px solid var(--border)' }}>
+          <label htmlFor="chat-tutor-input" className="sr-only">Ask the tutor</label>
           <input
+            id="chat-tutor-input"
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder="Ask anything..."
             className="flex-1 px-3 py-1.5 rounded-lg text-sm"
             style={{
-              background: 'var(--background)',
+              background: 'var(--bg)',
               border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              outline: 'none',
+              color: 'var(--text)',
             }}
           />
           <button type="submit" disabled={loading}
             className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{ background: 'var(--accent)', color: '#0e0e0e', opacity: loading ? 0.6 : 1 }}>
+            style={{ background: 'var(--emerald)', color: 'var(--on-emerald)', opacity: loading ? 0.6 : 1 }}>
             Send
           </button>
         </form>
       </div>
 
       <button
+        type="button"
         onClick={() => setOpen(!open)}
+        aria-expanded={open}
         className="self-center flex-shrink-0 px-1 py-4 text-xs font-semibold rounded-l-lg"
         style={{
           background: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRight: 'none',
-          color: 'var(--accent)',
+          color: 'var(--emerald-text)',
           pointerEvents: 'all',
           writingMode: 'vertical-rl',
           letterSpacing: '0.1em',

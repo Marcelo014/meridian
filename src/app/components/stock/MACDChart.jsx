@@ -3,53 +3,39 @@
 import { useEffect, useRef } from 'react'
 import { createChart, LineSeries, HistogramSeries } from 'lightweight-charts'
 import { calculateMACD } from '@/lib/indicators'
+import { useChartTheme, chartOptions } from '@/lib/useChartTheme'
 
 export default function MACDChart({ candles }) {
   const containerRef = useRef(null)
+  const colors = useChartTheme()
 
   useEffect(() => {
-    if (!containerRef.current || !candles || candles.length < 27) return
+    if (!colors || !containerRef.current || !candles || candles.length < 27) return
 
     const closes = candles.map(c => c.close)
     const macdValues = calculateMACD(closes)
 
     const offset = candles.length - macdValues.length
-    const macdLine = macdValues.map((v, i) => ({
+    const point = (v, i, key) => ({
       time: candles[offset + i].time,
-      value: parseFloat(v.MACD?.toFixed(4) ?? 0),
-    }))
-    const signalLine = macdValues.map((v, i) => ({
-      time: candles[offset + i].time,
-      value: parseFloat(v.signal?.toFixed(4) ?? 0),
-    }))
+      value: parseFloat(v[key]?.toFixed(4) ?? 0),
+    })
+    const macdLine = macdValues.map((v, i) => point(v, i, 'MACD'))
+    const signalLine = macdValues.map((v, i) => point(v, i, 'signal'))
     const histogram = macdValues.map((v, i) => ({
-      time: candles[offset + i].time,
-      value: parseFloat(v.histogram?.toFixed(4) ?? 0),
-      color: v.histogram >= 0 ? '#4ade80' : '#f87171',
+      ...point(v, i, 'histogram'),
+      color: v.histogram >= 0 ? colors.up : colors.down,
     }))
 
     const chart = createChart(containerRef.current, {
-      layout: {
-        background: { color: 'transparent' },
-        textColor: '#71717a',
-      },
-      grid: {
-        vertLines: { color: '#2a2a2a' },
-        horzLines: { color: '#2a2a2a' },
-      },
-      rightPriceScale: { borderColor: '#2a2a2a' },
-      timeScale: { borderColor: '#2a2a2a' },
-      crosshair: {
-        vertLine: { color: '#34d399' },
-        horzLine: { color: '#34d399' },
-      },
+      ...chartOptions(colors),
       width: containerRef.current.clientWidth,
       height: 150,
     })
 
     chart.addSeries(HistogramSeries, { priceLineVisible: false }).setData(histogram)
-    chart.addSeries(LineSeries, { color: '#34d399', lineWidth: 2 }).setData(macdLine)
-    chart.addSeries(LineSeries, { color: '#f87171', lineWidth: 1 }).setData(signalLine)
+    chart.addSeries(LineSeries, { color: colors.line, lineWidth: 2 }).setData(macdLine)
+    chart.addSeries(LineSeries, { color: colors.down, lineWidth: 1 }).setData(signalLine)
 
     chart.timeScale().fitContent()
 
@@ -64,7 +50,7 @@ export default function MACDChart({ candles }) {
       observer.disconnect()
       chart.remove()
     }
-  }, [candles])
+  }, [candles, colors])
 
   return <div ref={containerRef} />
 }
