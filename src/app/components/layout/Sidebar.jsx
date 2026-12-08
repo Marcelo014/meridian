@@ -1,36 +1,30 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
-import { useRouter, usePathname } from 'next/navigation'
+import { useState, useCallback, useRef } from 'react'
+import { usePathname } from 'next/navigation'
 import { useAuth } from '@clerk/nextjs'
 import Link from 'next/link'
-import { useValueFlash } from '@/lib/useValueFlash'
+import StockRow from './StockRow'
+import AnimatedNumber from '@/app/components/ui/AnimatedNumber'
+import { usePolling } from '@/lib/usePolling'
+import { useMediaQuery } from '@/lib/useMediaQuery'
+import { useFocusTrap } from '@/lib/useFocusTrap'
+import { useWindowEvent } from '@/lib/useWindowEvent'
+import { formatCurrency, formatSignedCurrency, formatPercent, directionColor } from '@/lib/format'
 
 const RECOMMENDED_TICKERS = ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'META', 'AMD']
 const WATCHLIST_POLL_MS = 10000
 const RECOMMENDED_POLL_MS = 10000
 const PORTFOLIO_POLL_MS = 4000
 
-function formatCurrencyShort(n) {
-  if (!Number.isFinite(n)) return '—'
-  return n.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
+function SectionLabel({ children, className = '' }) {
+  return <h2 className={`label-caps mb-2 ${className}`}>{children}</h2>
 }
 
-function PortfolioSummary({ userId, pathname, router }) {
-  const [data, setData] = useState(null) // { cash, invested, total, return, returnPct }
-  const [loading, setLoading] = useState(true)
+function PortfolioSummary({ userId, isActive, onNavigate }) {
+  const [data, setData] = useState(null) // { cash, invested, total, ret, retPct, hasPositions }
 
   const fetchSummary = useCallback(async () => {
-    if (!userId) {
-      setData(null)
-      setLoading(false)
-      return
-    }
     try {
       const posRes = await fetch('/api/paper/positions')
       if (!posRes.ok) return
@@ -43,257 +37,118 @@ function PortfolioSummary({ userId, pathname, router }) {
       if (positions.length > 0) {
         const tickers = positions.map(p => p.ticker).join(',')
         const priceRes = await fetch(`/api/stock/quote-batch?symbols=${tickers}`)
-        if (priceRes.ok) {
-          const priceData = await priceRes.json()
-          const quotes = priceData.quotes || {}
-          for (const p of positions) {
-            const cur = quotes[p.ticker]?.price
-            if (Number.isFinite(cur)) {
-              invested += cur * p.shares
-            } else {
-              invested += p.cost_basis
-            }
-          }
-        } else {
-          // Fallback to cost basis if price fetch fails
-          for (const p of positions) invested += p.cost_basis
+        const quotes = priceRes.ok ? (await priceRes.json()).quotes || {} : {}
+        for (const p of positions) {
+          const cur = quotes[p.ticker]?.price
+          // Fall back to cost basis if no current price
+          invested += Number.isFinite(cur) ? cur * p.shares : p.cost_basis
         }
       }
 
       const total = cash + invested
       const ret = total - startingCash
       const retPct = startingCash > 0 ? (ret / startingCash) * 100 : 0
-
       setData({ cash, invested, total, ret, retPct, hasPositions: positions.length > 0 })
     } catch {
       // Silent — next poll will retry
-    } finally {
-      setLoading(false)
     }
-  }, [userId])
+  }, [])
 
-  useEffect(() => {
-    if (!userId) {
-      setLoading(false)
-      return
-    }
-    fetchSummary()
+  usePolling(fetchSummary, PORTFOLIO_POLL_MS, !!userId)
 
-    let intervalId = null
-    function startPolling() {
-      if (intervalId) return
-      intervalId = setInterval(fetchSummary, PORTFOLIO_POLL_MS)
-    }
-    function stopPolling() {
-      if (intervalId) { clearInterval(intervalId); intervalId = null }
-    }
-    function handleVisibility() {
-      if (document.hidden) stopPolling()
-      else { fetchSummary(); startPolling() }
-    }
-
-    if (!document.hidden) startPolling()
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      stopPolling()
-      document.removeEventListener('visibilitychange', handleVisibility)
-    }
-  }, [userId, fetchSummary])
-
-  // Listen for paper:changed
-  useEffect(() => {
-    function onChange() { fetchSummary() }
-    window.addEventListener('paper:changed', onChange)
-    return () => window.removeEventListener('paper:changed', onChange)
-  }, [fetchSummary])
+  // Refresh right after a trade
+  useWindowEvent('paper:changed', fetchSummary)
 
   if (!userId) return null
-  if (loading || !data) {
-    return (
-      <>
-        <p className="text-xs font-semibold uppercase tracking-widest mt-6 mb-3"
-          style={{ color: 'var(--text-muted)' }}>
-          Portfolio
-        </p>
-        <div className="rounded-lg h-20 animate-pulse"
-          style={{ background: 'var(--border)' }} />
-      </>
-    )
-  }
-
-  const isActive = pathname === '/portfolio'
-  const retColor = data.ret >= 0 ? 'var(--gain)' : 'var(--loss)'
 
   return (
-    <>
-      <p className="text-xs font-semibold uppercase tracking-widest mt-6 mb-3"
-        style={{ color: 'var(--text-muted)' }}>
-        Portfolio
-      </p>
-      <div
-        onClick={() => router.push('/portfolio')}
-        className="hover-lift rounded-lg p-3 cursor-pointer"
-        style={{
-          background: isActive ? 'var(--background)' : 'transparent',
-          border: '1px solid var(--border)',
-          borderLeft: isActive ? '2px solid var(--accent)' : '1px solid var(--border)',
-        }}>
-        <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Total value</p>
-        <p className="text-base font-mono font-bold mb-1">{formatCurrencyShort(data.total)}</p>
-        {data.hasPositions && (
-          <p className="text-xs font-mono" style={{ color: retColor }}>
-            {data.ret >= 0 ? '+' : ''}{formatCurrencyShort(data.ret)} ({data.ret >= 0 ? '+' : ''}{data.retPct.toFixed(2)}%)
-          </p>
-        )}
-        <div className="flex items-center justify-between mt-2 pt-2"
-          style={{ borderTop: '1px solid var(--border)' }}>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Cash</span>
-          <span className="text-xs font-mono">{formatCurrencyShort(data.cash)}</span>
-        </div>
-        <p className="text-xs mt-2 hover:underline" style={{ color: 'var(--accent)' }}>
-          View portfolio →
-        </p>
-      </div>
-    </>
+    <section className="pt-5 mt-5" style={{ borderTop: '1px solid var(--border)' }}>
+      <SectionLabel>Portfolio</SectionLabel>
+      {!data ? (
+        <div className="rounded-lg h-24 animate-pulse" style={{ background: 'var(--surface-2)' }} />
+      ) : (
+        <Link
+          href="/portfolio"
+          onClick={onNavigate}
+          aria-current={isActive ? 'page' : undefined}
+          className="block rounded-lg p-3"
+          style={{
+            background: isActive ? 'var(--surface-2)' : 'transparent',
+            border: '1px solid var(--border)',
+            boxShadow: isActive ? 'inset 2px 0 0 var(--emerald)' : 'none',
+          }}>
+          <span className="block text-xs mb-0.5" style={{ color: 'var(--muted)' }}>Total value</span>
+          <span className="block text-base font-semibold">
+            <AnimatedNumber value={data.total} format={formatCurrency} color="var(--text)" />
+          </span>
+          {data.hasPositions && (
+            <span className="block font-mono text-xs mt-0.5" style={{ color: directionColor(data.ret) }}>
+              {formatSignedCurrency(data.ret)} ({formatPercent(data.retPct)})
+            </span>
+          )}
+          <span className="flex items-center justify-between mt-2 pt-2 text-xs" style={{ borderTop: '1px solid var(--border)' }}>
+            <span style={{ color: 'var(--muted)' }}>Cash</span>
+            <span className="font-mono">{formatCurrency(data.cash)}</span>
+          </span>
+          <span className="block text-xs mt-2" style={{ color: 'var(--emerald-text)' }}>
+            View portfolio →
+          </span>
+        </Link>
+      )}
+    </section>
   )
 }
 
-export default function Sidebar() {
-  const router = useRouter()
+export default function Sidebar({ drawerOpen, onCloseDrawer }) {
   const pathname = usePathname()
-  const { isLoaded, userId } = useAuth()
+  const { userId } = useAuth()
   const [watchlist, setWatchlist] = useState([])
+  const [watchlistLoaded, setWatchlistLoaded] = useState(false)
   const [recommended, setRecommended] = useState([])
-  const [loading, setLoading] = useState(true)
+  const isDesktop = useMediaQuery('(min-width: 768px)', true)
+  const asideRef = useRef(null)
+
+  const drawerActive = !isDesktop && drawerOpen
+  useFocusTrap(asideRef, drawerActive, onCloseDrawer)
 
   const fetchWatchlist = useCallback(async () => {
-    if (!userId) {
-      setWatchlist([])
-      setLoading(false)
-      return
-    }
     try {
       const res = await fetch('/api/watchlist')
-      if (!res.ok) {
-        setLoading(false)
-        return
-      }
+      if (!res.ok) return
       const data = await res.json()
       setWatchlist(data.watchlist || [])
     } catch (err) {
       console.error('Watchlist fetch error:', err)
     } finally {
-      setLoading(false)
+      setWatchlistLoaded(true)
     }
-  }, [userId])
+  }, [])
 
+  // One batched request for all recommended tickers.
   const fetchRecommendedPrices = useCallback(async () => {
     try {
-      const results = await Promise.all(
-        RECOMMENDED_TICKERS.map(async (ticker) => {
-          try {
-            const res = await fetch(`/api/stock/quote?ticker=${ticker}`)
-            if (!res.ok) return { ticker, price: null, change: null }
-            const data = await res.json()
-            const change = data.price && data.open
-              ? parseFloat((((data.price - data.open) / data.open) * 100).toFixed(2))
-              : null
-            return { ticker, price: data.price ?? null, change }
-          } catch {
-            return { ticker, price: null, change: null }
-          }
-        })
+      const res = await fetch(`/api/stock/quote-batch?symbols=${RECOMMENDED_TICKERS.join(',')}`)
+      if (!res.ok) return
+      const quotes = (await res.json()).quotes || {}
+      setRecommended(
+        RECOMMENDED_TICKERS.map(ticker => ({
+          ticker,
+          price: quotes[ticker]?.price ?? null,
+          change: quotes[ticker]?.change_percent ?? null,
+        }))
       )
-      setRecommended(results)
     } catch (err) {
       console.error('Recommended fetch error:', err)
     }
   }, [])
 
-  // Watchlist polling with tab visibility
-  useEffect(() => {
-    if (!isLoaded) return
-    fetchWatchlist()
-    if (!userId) return
+  usePolling(fetchWatchlist, WATCHLIST_POLL_MS, !!userId)
+  usePolling(fetchRecommendedPrices, RECOMMENDED_POLL_MS)
+  useWindowEvent('watchlist:changed', () => {
+    if (userId) fetchWatchlist()
+  })
 
-    let intervalId = null
-
-    function startPolling() {
-      if (intervalId) return
-      intervalId = setInterval(fetchWatchlist, WATCHLIST_POLL_MS)
-    }
-
-    function stopPolling() {
-      if (intervalId) {
-        clearInterval(intervalId)
-        intervalId = null
-      }
-    }
-
-    function handleVisibilityChange() {
-      if (document.hidden) {
-        stopPolling()
-      } else {
-        fetchWatchlist()
-        startPolling()
-      }
-    }
-
-    if (!document.hidden) startPolling()
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-
-    return () => {
-      stopPolling()
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
-  }, [isLoaded, userId, fetchWatchlist])
-
-  // Recommended polling with tab visibility
-  useEffect(() => {
-    fetchRecommendedPrices()
-
-    let intervalId = null
-
-    function startPolling() {
-      if (intervalId) return
-      intervalId = setInterval(fetchRecommendedPrices, RECOMMENDED_POLL_MS)
-    }
-
-    function stopPolling() {
-      if (intervalId) {
-        clearInterval(intervalId)
-        intervalId = null
-      }
-    }
-
-    function handleVisibilityChange() {
-      if (document.hidden) {
-        stopPolling()
-      } else {
-        fetchRecommendedPrices()
-        startPolling()
-      }
-    }
-
-    if (!document.hidden) startPolling()
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-
-    return () => {
-      stopPolling()
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
-  }, [fetchRecommendedPrices])
-
-  useEffect(() => {
-    function handleWatchlistChanged() {
-      fetchWatchlist()
-    }
-    window.addEventListener('watchlist:changed', handleWatchlistChanged)
-    return () => window.removeEventListener('watchlist:changed', handleWatchlistChanged)
-  }, [fetchWatchlist])
-
-  async function handleRemove(ticker, e) {
-    e.stopPropagation()
+  async function handleRemove(ticker) {
     if (!userId) return
     setWatchlist(prev => prev.filter(s => s.ticker !== ticker))
     try {
@@ -303,13 +158,12 @@ export default function Sidebar() {
         return
       }
       window.dispatchEvent(new Event('watchlist:changed'))
-    } catch (err) {
+    } catch {
       fetchWatchlist()
     }
   }
 
-  async function handleAdd(ticker, e) {
-    e.stopPropagation()
+  async function handleAdd(ticker) {
     if (!userId) return
     const placeholder = recommended.find(s => s.ticker === ticker) || { ticker, price: null, change: null }
     setWatchlist(prev => [...prev, placeholder])
@@ -324,114 +178,110 @@ export default function Sidebar() {
         return
       }
       window.dispatchEvent(new Event('watchlist:changed'))
-    } catch (err) {
+    } catch {
       fetchWatchlist()
     }
   }
 
-  const watchlistTickers = new Set(watchlist.map(s => s.ticker))
+  const visibleWatchlist = userId ? watchlist : []
+  const watchlistTickers = new Set(visibleWatchlist.map(s => s.ticker))
   const visibleRecommended = recommended.filter(s => !watchlistTickers.has(s.ticker))
+  const navigate = drawerActive ? onCloseDrawer : undefined
 
-  function StockRow({ stock, action }) {
-    const isActive = pathname === `/stock/${stock.ticker}`
-    const isAdd = action === 'add'
-    const flash = useValueFlash(stock.price)
-
-    return (
-      <div
-        onClick={() => router.push(`/stock/${stock.ticker}`)}
-        className="hover-lift flex items-center gap-2 px-3 py-2 rounded-lg text-sm w-full cursor-pointer group"
-        style={{
-          background: isActive ? 'var(--background)' : 'transparent',
-          borderLeft: isActive ? '2px solid var(--accent)' : '2px solid transparent',
-        }}
-      >
-        <span className="font-mono font-semibold">{stock.ticker}</span>
-
-        {userId && (
-          <button
-            onClick={(e) => isAdd ? handleAdd(stock.ticker, e) : handleRemove(stock.ticker, e)}
-            title={isAdd ? 'Add to watchlist' : 'Remove from watchlist'}
-            className="w-5 h-5 rounded flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-            style={{
-              background: 'var(--surface)',
-              color: isAdd ? 'var(--accent)' : 'var(--text-muted)',
-              border: '1px solid var(--border)',
-            }}>
-            {isAdd ? '+' : '×'}
-          </button>
-        )}
-
-        <div className="text-right ml-auto">
-          <p className="font-mono text-xs"
-            style={{
-              color: flash || 'var(--text-primary)',
-              transition: 'color 200ms ease-out',
-            }}>
-            {stock.price != null ? `$${stock.price.toFixed(2)}` : 'N/A'}
-          </p>
-          <p className="text-xs" style={{
-            color: stock.change == null ? 'var(--text-muted)' : stock.change >= 0 ? 'var(--gain)' : 'var(--loss)'
-          }}>
-            {stock.change != null ? `${stock.change >= 0 ? '+' : ''}${stock.change}%` : 'N/A'}
-          </p>
-        </div>
-      </div>
-    )
+  const rowProps = {
+    canEdit: !!userId,
+    onAdd: handleAdd,
+    onRemove: handleRemove,
+    onNavigate: navigate,
   }
 
   return (
-    <aside className="fixed left-0 top-14 bottom-0 w-56 overflow-y-auto p-4"
-      style={{ background: 'var(--surface)', borderRight: '1px solid var(--border)' }}>
-
-      <p className="text-xs font-semibold uppercase tracking-widest mb-3"
-        style={{ color: 'var(--text-muted)' }}>
-        Watchlist
-      </p>
-
-      {loading && userId && (
-        <div className="flex flex-col gap-2">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="rounded-lg h-12 animate-pulse"
-              style={{ background: 'var(--border)' }} />
-          ))}
-        </div>
+    <>
+      {/* Mobile backdrop */}
+      {drawerActive && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-40 md:hidden"
+          style={{ top: 'var(--chrome-h)', background: 'var(--overlay)' }}
+          onClick={onCloseDrawer}
+        />
       )}
 
-      {!loading && !userId && (
-        <p className="text-xs leading-relaxed mb-4" style={{ color: 'var(--text-muted)' }}>
-          Sign in to build your watchlist.
-        </p>
-      )}
+      <aside
+        id="sidebar"
+        ref={asideRef}
+        aria-label="Watchlist and portfolio"
+        inert={!isDesktop && !drawerOpen}
+        className={`fixed left-0 bottom-0 z-40 w-64 md:w-56 overflow-y-auto px-4 py-5 transition-transform duration-200 md:translate-x-0 ${drawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        style={{
+          top: 'var(--chrome-h)',
+          background: 'var(--surface)',
+          borderRight: '1px solid var(--border)',
+          boxShadow: drawerActive ? '8px 0 24px var(--shadow)' : 'none',
+        }}>
 
-      {!loading && userId && watchlist.length === 0 && (
-        <p className="text-xs leading-relaxed mb-4" style={{ color: 'var(--text-muted)' }}>
-          Your watchlist is empty. Add tickers from any stock page or below.
-        </p>
-      )}
+        {/* Secondary nav lives here on phones (the top bar hides it). */}
+        <nav aria-label="Secondary" className="md:hidden mb-5 pb-4 flex flex-col gap-1" style={{ borderBottom: '1px solid var(--border)' }}>
+          <SectionLabel>Menu</SectionLabel>
+          <Link href="/ai-settings" onClick={navigate} className="py-1.5 text-sm rounded-md">AI settings</Link>
+          <Link href="/settings" onClick={navigate} className="py-1.5 text-sm rounded-md">Settings</Link>
+        </nav>
 
-      <div className="flex flex-col gap-1">
-        {watchlist.map((stock) => (
-          <StockRow key={stock.ticker} stock={stock} action="remove" />
-        ))}
-      </div>
+        <section>
+          <SectionLabel>Watchlist</SectionLabel>
 
-      {/* PORTFOLIO SUMMARY — only for signed-in users */}
-      <PortfolioSummary userId={userId} pathname={pathname} router={router} />
+          {userId && !watchlistLoaded && (
+            <div className="flex flex-col gap-2">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="rounded-md h-10 animate-pulse" style={{ background: 'var(--surface-2)' }} />
+              ))}
+            </div>
+          )}
 
-      {visibleRecommended.length > 0 && (
-        <>
-          <p className="text-xs font-semibold uppercase tracking-widest mt-6 mb-3"
-            style={{ color: 'var(--text-muted)' }}>
-            Recommended
-          </p>
-          <div className="flex flex-col gap-1">
-            {visibleRecommended.map((stock) => (
-              <StockRow key={stock.ticker} stock={stock} action="add" />
+          {!userId && (
+            <p className="text-xs leading-relaxed mb-2" style={{ color: 'var(--muted)' }}>
+              Sign in to build your watchlist.
+            </p>
+          )}
+
+          {userId && watchlistLoaded && visibleWatchlist.length === 0 && (
+            <p className="text-xs leading-relaxed mb-2" style={{ color: 'var(--muted)' }}>
+              Your watchlist is empty. Add tickers from any stock page or below.
+            </p>
+          )}
+
+          <ul style={{ borderTop: visibleWatchlist.length ? '1px solid var(--border)' : 'none' }}>
+            {visibleWatchlist.map(stock => (
+              <StockRow
+                key={stock.ticker}
+                stock={stock}
+                action="remove"
+                isActive={pathname === `/stock/${stock.ticker}`}
+                {...rowProps}
+              />
             ))}
-          </div>
-        </>
-      )}
-    </aside>
+          </ul>
+        </section>
+
+        <PortfolioSummary userId={userId} isActive={pathname === '/portfolio'} onNavigate={navigate} />
+
+        {visibleRecommended.length > 0 && (
+          <section className="pt-5 mt-5" style={{ borderTop: '1px solid var(--border)' }}>
+            <SectionLabel>Recommended</SectionLabel>
+            <ul style={{ borderTop: '1px solid var(--border)' }}>
+              {visibleRecommended.map(stock => (
+                <StockRow
+                  key={stock.ticker}
+                  stock={stock}
+                  action="add"
+                  isActive={pathname === `/stock/${stock.ticker}`}
+                  {...rowProps}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+      </aside>
+    </>
   )
 }
